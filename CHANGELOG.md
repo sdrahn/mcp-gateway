@@ -5,7 +5,41 @@ All notable changes to mcp-gateway. Versions follow
 role data and APIs change compatibly: what goes away is deprecated in one
 minor release (with a warning) and removed in the next.
 
-## Unreleased
+## v2.1.0 — 2026-11-28
+
+A cluster gateway as several replicas, and MCP servers found in the
+cluster (`docs/architecture.md` §5.12):
+
+- **Several replicas** (D24, roadmap step 49): on the shared store in
+  the Kubernetes API (`replication.store: kubernetes`) the grants,
+  pending approvals, notices, reviews, sign-in tokens, clients seen and
+  keys are Secrets in the gateway's namespace, imported from the volume
+  at the first start. Each principal is served by one replica, which
+  holds its Lease; the others forward its requests there over a peer
+  listener with mTLS, and take its principals over when it is gone.
+  Approvals, the console, the event streams and `mcp-gateway-admin
+  instances` see every replica; a replica told to stop drains first,
+  and the chart rolls the replicas one by one (user guide, chapter 16,
+  "Several replicas").
+- **Servers discovered in the cluster** (D25, roadmap step 50): with
+  `server_discovery`, labelled Services of the namespaces it names
+  become servers that speak HTTP, named with the namespace's prefix.
+  Discovery grants no access: a permission names the server, or says
+  `discovered: true` with a glob (chapter 16, "Servers discovered in
+  the cluster").
+
+Also security fixes for what 2.1 adds (#469). 2.1.0 includes the fixes
+made on `release-2.0` since 2.0.0 (#450, #464).
+
+Upgrading from 2.0.x needs no changes to `gateway.yaml`, server
+definitions, role data or custom policies: `replication` and
+`server_discovery` are off unless set, and one replica keeps its state
+on the volume as before. The SELinux modules and the systemd units do
+not change. On a host, restart the gateway after the update
+(`systemctl restart mcp-gateway.service`); the package does not. In a
+cluster, the chart's version is 0.2.0, with the values `replication`
+and `serverDiscovery` new and off. Building needs Go 1.25 or later.
+
 
 ### Added
 

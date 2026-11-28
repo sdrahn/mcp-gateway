@@ -55,8 +55,8 @@ Push the image to a registry the cluster pulls from (below, "The
 image"):
 
 ```bash
-make image IMAGE=registry.example.com/mcp-gateway:2.0.0 CONTAINER=podman
-podman push registry.example.com/mcp-gateway:2.0.0
+make image IMAGE=registry.example.com/mcp-gateway:2.1.0 CONTAINER=podman
+podman push registry.example.com/mcp-gateway:2.1.0
 ```
 
 ### 2. A server in the cluster
@@ -120,7 +120,7 @@ agent's ServiceAccount use it:
 # my-values.yaml
 image:
   repository: registry.example.com/mcp-gateway
-  tag: 2.0.0
+  tag: 2.1.0
 config:
   http:
     # The organization's identity provider, for people (step 6).
@@ -352,8 +352,8 @@ Container Image of SLES 16 (`registry.suse.com/bci/bci-micro:16.0`): the gateway
 `mcp-policy-render` and the policy.
 
 ```bash
-make image IMAGE=registry.example.com/mcp-gateway:2.0.0
-podman push registry.example.com/mcp-gateway:2.0.0     # or docker
+make image IMAGE=registry.example.com/mcp-gateway:2.1.0
+podman push registry.example.com/mcp-gateway:2.1.0     # or docker
 # Another base, or podman:
 make image IMAGE_BASE=registry.opensuse.org/opensuse/bci/bci-micro:latest CONTAINER=podman
 ```
@@ -375,7 +375,7 @@ optional Ingress and the resources:
 # my-values.yaml
 image:
   repository: registry.example.com/mcp-gateway
-  tag: 2.0.0
+  tag: 2.1.0
 config:
   http:
     issuer: https://idp.example.com/realms/mcp

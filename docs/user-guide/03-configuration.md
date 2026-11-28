@@ -498,7 +498,7 @@ supervisor:
   mode: kubernetes
   kubernetes:
     namespace: mcp-instances
-    bridge_image: registry.example.com/mcp-gateway:2.0.0
+    bridge_image: registry.example.com/mcp-gateway:2.1.0
     gateway_namespace: mcp-gateway
     gateway_labels: {app.kubernetes.io/name: mcp-gateway}
     image_pull_policy: IfNotPresent
