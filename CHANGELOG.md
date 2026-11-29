@@ -18,6 +18,16 @@ minor release (with a warning) and removed in the next.
   `approval-page` check does the same, and asks the sign-in issuer
   rather than only `http.issuer`; its hint for an unknown CA names
   `ca_file` (#476).
+- A replica's Lease could stay in the gateway's namespace after its
+  replica was gone: a replica deleted its own Lease only, when it
+  stopped, with a version that a renewal at the same time could have
+  made stale (Run's and Drain's), and a replica that never stopped
+  cleanly (killed, its node lost) left its Lease for good. Renewals are
+  serialized, a conflicted give-up is retried with the current version,
+  and the replicas delete the Leases of others that ran out a minute ago
+  or more (with the version listed, so a renewed one is kept). The kind
+  job's check that the replicas hand their Leases over failed on it
+  once (#478).
 
 ## v2.1.0 — 2026-11-28
 

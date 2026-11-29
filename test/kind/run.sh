@@ -349,7 +349,13 @@ pass "a stdio server runs in a pod per principal"
 replicas() {
 	k -n "$NS" get leases -l mcp-gateway.io/role=replica -o jsonpath='{range .items[*]}{.spec.holderIdentity}{"\n"}{end}'
 }
-live_pod() { [ -z "$(k -n "$NS" get pod "$1" -o jsonpath='{.metadata.deletionTimestamp}')" ]; }
+# live_pod POD: the pod exists and is not being deleted (a Lease of a
+# replica whose pod is gone names no live pod).
+live_pod() {
+	local d
+	d=$(k -n "$NS" get pod "$1" -o jsonpath='{.metadata.deletionTimestamp}' 2>/dev/null) || return 1
+	[ -z "$d" ]
+}
 # replica_of POD: the replica an instance pod names.
 replica_of() { k -n "$INS" get pod "$1" -o jsonpath='{.metadata.labels.mcp-gateway\.sdrahn\.github\.io/replica}'; }
 # The three replicas hold their Leases, and each instance pod names one

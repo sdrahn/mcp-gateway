@@ -794,7 +794,8 @@ start. Its records are Secrets labelled
 (`mcp-gateway.io/collection`: `grants`, `pending`, `notices`, `reviews`,
 `tokens`, `clients`, `keys`), and each replica holds a Lease
 `mcp-gateway-replica-<pod>` (`mcp-gateway.io/role=replica`), which it
-gives up when it stops; the sign-in tokens in them are encrypted
+gives up when it stops (the others delete the Lease of a replica that
+went without, a minute after it ran out); the sign-in tokens in them are encrypted
 under the `tokens` key, as on the volume. Who may read Secrets in the
 gateway's namespace may read the records, approvals' arguments among
 them: grant that to no one else. Who may create, change or delete

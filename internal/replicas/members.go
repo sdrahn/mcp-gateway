@@ -29,6 +29,11 @@ const (
 	leasePrefix        = "mcp-gateway-replica-"
 	// DefaultDuration is how long a replica's Lease lasts unrenewed.
 	DefaultDuration = 15 * time.Second
+	// goneAfter is how many Durations past its end a Lease of another
+	// replica is deleted (refresh): its replica stopped without giving it
+	// up (killed, its node lost) or failed to. By then it has long counted
+	// as gone (IsLive); the margin covers clocks that differ.
+	goneAfter = 4
 )
 
 // Member is a replica as its Lease says.
@@ -56,6 +61,10 @@ type Members struct {
 	// the lock held).
 	OnChange func()
 
+	// renewing serializes renew: two at once (Run's and Drain's) could
+	// store their versions in the wrong order, and leave would then
+	// delete with a stale one (#478).
+	renewing  sync.Mutex
 	mu        sync.Mutex
 	rechecked time.Time // recheck's last refresh
 	members   map[string]Member
@@ -124,6 +133,8 @@ func (m *Members) Join(ctx context.Context) error {
 // renew writes this replica's Lease: created, or renewed with its
 // version (taken again if someone else wrote it meanwhile).
 func (m *Members) renew(ctx context.Context) error {
+	m.renewing.Lock()
+	defer m.renewing.Unlock()
 	m.mu.Lock()
 	version := m.version
 	m.mu.Unlock()
@@ -170,13 +181,19 @@ func (m *Members) refresh(ctx context.Context) error {
 		return err
 	}
 	members := map[string]Member{}
+	var gone []kube.Lease
+	stale := m.now().Add(-goneAfter * m.duration())
 	for _, l := range list.Items {
 		if l.Spec.HolderIdentity == "" || l.Metadata.Name != leasePrefix+l.Spec.HolderIdentity {
 			continue
 		}
 		members[l.Spec.HolderIdentity] = Member{Name: l.Spec.HolderIdentity, Address: l.Metadata.Annotations[AddressAnnotation],
 			Expires: l.Spec.Expires(), Draining: l.Metadata.Annotations[DrainingAnnotation] == "true"}
+		if l.Spec.HolderIdentity != m.Name && l.Spec.Expires().Before(stale) {
+			gone = append(gone, l)
+		}
 	}
+	m.deleteGone(ctx, gone)
 	m.mu.Lock()
 	m.members = members
 	live := m.liveNames()
@@ -187,6 +204,23 @@ func (m *Members) refresh(ctx context.Context) error {
 		m.OnChange()
 	}
 	return nil
+}
+
+// deleteGone deletes the Leases of replicas that are long gone, each with
+// the version listed: one renewed meanwhile is kept, and of several
+// replicas cleaning up at once, one deletes it.
+func (m *Members) deleteGone(ctx context.Context, gone []kube.Lease) {
+	for _, l := range gone {
+		err := m.Client.DeleteVersion(ctx, m.leasePath(l.Spec.HolderIdentity), l.Metadata.ResourceVersion)
+		switch {
+		case err == nil:
+			m.log().Info("replicas: deleted the Lease of a replica that is gone", "replica", l.Spec.HolderIdentity,
+				"expired", l.Spec.Expires())
+		case kube.IsNotFound(err), kube.IsConflict(err):
+		default:
+			m.log().Warn("replicas: deleting the Lease of a replica that is gone failed", "replica", l.Spec.HolderIdentity, "err", err)
+		}
+	}
 }
 
 // recheck lists the replicas' Leases again, unless it did within the last
@@ -244,8 +278,12 @@ func (m *Members) Run(ctx context.Context) {
 	}
 }
 
-// leave deletes this replica's Lease.
+// leave deletes this replica's Lease. If it was written since this
+// replica last did (a conflict), it reads it again and deletes it with
+// the current version, if it is still this replica's.
 func (m *Members) leave() {
+	m.renewing.Lock()
+	defer m.renewing.Unlock()
 	m.mu.Lock()
 	version := m.version
 	m.mu.Unlock()
@@ -254,7 +292,17 @@ func (m *Members) leave() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := m.Client.DeleteVersion(ctx, m.leasePath(m.Name), version); err != nil && !kube.IsNotFound(err) {
+	err := m.Client.DeleteVersion(ctx, m.leasePath(m.Name), version)
+	if kube.IsConflict(err) {
+		var cur kube.Lease
+		if err = m.Client.Get(ctx, m.leasePath(m.Name), &cur); err == nil {
+			if cur.Spec.HolderIdentity != m.Name {
+				return
+			}
+			err = m.Client.DeleteVersion(ctx, m.leasePath(m.Name), cur.Metadata.ResourceVersion)
+		}
+	}
+	if err != nil && !kube.IsNotFound(err) {
 		m.log().Warn("replicas: giving up this replica's Lease failed; the others take over when it runs out", "err", err)
 	}
 }
