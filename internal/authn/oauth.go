@@ -147,6 +147,12 @@ func WithCA(base *http.Client, caFile string) (*http.Client, error) {
 		tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
 	tr.TLSClientConfig.RootCAs = pool
+	// A transport with a TLS config of its own does not set up HTTP/2 by
+	// itself, but Clone may have put h2 in the config's ALPN (it sets
+	// HTTP/2 up on the original first): the server could then choose h2
+	// and get HTTP/1.1 (#484). Speak what it chooses, as
+	// http.DefaultTransport does.
+	tr.ForceAttemptHTTP2 = true
 	c := *base
 	c.Transport = tr
 	return &c, nil

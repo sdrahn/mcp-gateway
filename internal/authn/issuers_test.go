@@ -257,3 +257,46 @@ func TestWithCA(t *testing.T) {
 		t.Errorf("a missing ca_file: %v", err)
 	}
 }
+
+// A client of WithCA reaches an identity provider that speaks HTTP/2, as
+// Keycloak does, from the approval page's base (a transport of its own,
+// whose Clone puts h2 into the TLS config's ALPN) and from a base without
+// a transport (the token checks'); SignInClient's too (#484).
+func TestWithCAHTTP2(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(r.Proto)) }))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	caFile := filepath.Join(t.TempDir(), "ca.crt")
+	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	get := func(name string, c *http.Client) {
+		t.Helper()
+		resp, err := c.Get(srv.URL)
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			return
+		}
+		_ = resp.Body.Close()
+		if resp.ProtoMajor != 2 {
+			t.Errorf("%s: %s, want HTTP/2", name, resp.Proto)
+		}
+	}
+	for name, base := range map[string]*http.Client{
+		"the approval page's base": {Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}},
+		"a base without transport": {Timeout: 5 * time.Second},
+	} {
+		c, err := WithCA(base, caFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		get(name, c)
+	}
+	people := config.HTTP{Issuers: []config.Issuer{{Issuer: srv.URL, CAFile: caFile}}}
+	c, err := SignInClient(people, &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	get("SignInClient", c)
+}
