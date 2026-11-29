@@ -5,6 +5,16 @@ All notable changes to mcp-gateway. Versions follow
 role data and APIs change compatibly: what goes away is deprecated in one
 minor release (with a warning) and removed in the next.
 
+## Unreleased
+
+### Fixed
+
+- With the sign-in issuer's `ca_file` (#476), the approval page and the
+  console could not reach an identity provider that speaks HTTP/2, such
+  as Keycloak: "malformed HTTP status code", while tokens were accepted
+  and the key set was fetched. The client that trusts the `ca_file`
+  offered HTTP/2 to the provider and then spoke HTTP/1.1 (#484).
+
 ## v2.1.1 — 2026-11-29
 
 Fixes for 2.1.0: signing in to the approval page and the console with
