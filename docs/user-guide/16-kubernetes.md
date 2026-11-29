@@ -520,11 +520,8 @@ http:
   ```
 
 People sign in with the organization's identity provider
-(`http.issuer`, else the first of `http.issuers`) on the approval page
-and with `mcp-gateway-admin --gateway`, as with a host gateway. A
-provider whose certificate a private CA signed goes first in
-`http.issuers`, with `ca_file` naming that CA: the token checks, the
-page, the console and the doctor trust it with that CA.
+(`http.issuer`) on the approval page and with `mcp-gateway-admin
+--gateway`, as with a host gateway.
 
 ## Servers in the cluster
 
@@ -794,8 +791,7 @@ start. Its records are Secrets labelled
 (`mcp-gateway.io/collection`: `grants`, `pending`, `notices`, `reviews`,
 `tokens`, `clients`, `keys`), and each replica holds a Lease
 `mcp-gateway-replica-<pod>` (`mcp-gateway.io/role=replica`), which it
-gives up when it stops (the others delete the Lease of a replica that
-went without, a minute after it ran out); the sign-in tokens in them are encrypted
+gives up when it stops; the sign-in tokens in them are encrypted
 under the `tokens` key, as on the volume. Who may read Secrets in the
 gateway's namespace may read the records, approvals' arguments among
 them: grant that to no one else. Who may create, change or delete
