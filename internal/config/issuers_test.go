@@ -96,3 +96,21 @@ func TestSignInIssuerWarning(t *testing.T) {
 		}
 	}
 }
+
+// The sign-in issuer's ca_file: the first of http.issuers' without
+// http.issuer, which has none.
+func TestSignInCAFile(t *testing.T) {
+	for name, tc := range map[string]struct {
+		h    HTTP
+		want string
+	}{
+		"first of issuers": {HTTP{Issuers: []Issuer{{Issuer: "https://idp", CAFile: "/ca.crt"}, {Issuer: "https://k8s", CAFile: "/k8s.crt"}}}, "/ca.crt"},
+		"no ca_file":       {HTTP{Issuers: []Issuer{{Issuer: "https://idp"}, {Issuer: "https://k8s", CAFile: "/k8s.crt"}}}, ""},
+		"http.issuer":      {HTTP{Issuer: "https://idp", Issuers: []Issuer{{Issuer: "https://k8s", CAFile: "/k8s.crt"}}}, ""},
+		"none":             {HTTP{}, ""},
+	} {
+		if got := tc.h.SignInCAFile(); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+}

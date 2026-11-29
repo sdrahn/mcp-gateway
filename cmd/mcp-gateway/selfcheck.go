@@ -172,11 +172,7 @@ func (c *selfCheck) results(ctx context.Context, trigger string) []doctor.Result
 	add(c.issuers(ctx)...)
 	client := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{Proxy: nil}}
 	if c.gw.PageEnabled() {
-		// The page signs in with the sign-in issuer, which may be the
-		// first of http.issuers.
-		gw := *c.gw
-		gw.HTTP.Issuer = gw.HTTP.SignInIssuer()
-		add(httpsetup.ApprovalPage(ctx, &gw, client, true))
+		add(httpsetup.ApprovalPage(ctx, c.gw, client, true))
 	}
 	// A webhook's check posts a ping to its receiver: on request only,
 	// not at every start and reload.

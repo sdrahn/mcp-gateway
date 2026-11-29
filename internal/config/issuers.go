@@ -93,6 +93,16 @@ func (h HTTP) SignInIssuer() string {
 	return ""
 }
 
+// SignInCAFile is the ca_file of the sign-in issuer (SignInIssuer): that
+// of the first of http.issuers when there is no http.issuer, which has no
+// ca_file of its own; "" otherwise.
+func (h HTTP) SignInCAFile() string {
+	if h.Issuer == "" && len(h.Issuers) > 0 {
+		return h.Issuers[0].CAFile
+	}
+	return ""
+}
+
 // signInIssuerWarning warns when the issuer people sign in with looks
 // like a cluster's (#412): without http.issuer that is the first of
 // http.issuers, and one that asks for no scope (as ServiceAccount

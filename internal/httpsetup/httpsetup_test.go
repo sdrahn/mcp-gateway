@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"math/big"
 	"net"
@@ -410,6 +411,45 @@ func TestApprovalPage(t *testing.T) {
 	gw.Approvals.Page.ClientSecretFile = exposed
 	if r = ApprovalPage(ctx, gw, srv.Client(), false); r.Status != doctor.Fail || !strings.Contains(r.Summary, "may be read by others (mode 0644)") {
 		t.Errorf("secret others may read: %+v", r)
+	}
+}
+
+// The check reaches the sign-in issuer as the page does: the first of
+// http.issuers without http.issuer, trusted with its ca_file (#476).
+func TestApprovalPageSignInCA(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		base := "https://" + r.Host
+		if r.URL.Path == "/authorize" {
+			http.Redirect(w, r, "https://gw.example.com:9443/approvals/callback?code=x", http.StatusFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"issuer": base, "authorization_endpoint": base + "/authorize",
+			"token_endpoint": base + "/token", "code_challenge_methods_supported": []string{"S256"}})
+	}))
+	defer srv.Close()
+	caFile := filepath.Join(t.TempDir(), "ca.crt")
+	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gw := func(ca string) *config.Gateway {
+		g := &config.Gateway{HTTP: config.HTTP{Listen: ":9443", Audience: "https://gw.example.com:9443/mcp",
+			Issuers: []config.Issuer{{Issuer: srv.URL, CAFile: ca}}}}
+		g.Approvals.Page.ClientID = "approvals"
+		return g
+	}
+	// The system's CAs only, as the gateway's own client.
+	client := &http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{Proxy: nil}}
+	ctx := context.Background()
+	if r := ApprovalPage(ctx, gw(caFile), client, true); r.Status != doctor.OK || !strings.Contains(r.Summary, "sends approvers back") {
+		t.Errorf("with ca_file: %+v", r)
+	}
+	if r := ApprovalPage(ctx, gw(""), client, true); r.Status != doctor.Fail || !strings.Contains(r.Summary, srv.URL+"/.well-known/openid-configuration") ||
+		!strings.Contains(r.Summary, "certificate") {
+		t.Errorf("without ca_file: %+v", r)
+	}
+	if r := ApprovalPage(ctx, gw(filepath.Join(t.TempDir(), "missing.crt")), client, true); r.Status != doctor.Fail ||
+		!strings.Contains(r.Summary, "sign-in issuer's ca_file") {
+		t.Errorf("a missing ca_file: %+v", r)
 	}
 }
 

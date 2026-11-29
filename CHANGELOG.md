@@ -5,6 +5,36 @@ All notable changes to mcp-gateway. Versions follow
 role data and APIs change compatibly: what goes away is deprecated in one
 minor release (with a warning) and removed in the next.
 
+## v2.1.1 — 2026-11-29
+
+Fixes for 2.1.0: signing in to the approval page and the console with
+an identity provider whose certificate a private CA signed (#476), and
+the Leases of replicas that are gone (#478). Upgrading from 2.1.0 needs
+no changes; restart the gateway after the update (on a host,
+`systemctl restart mcp-gateway.service`; the package does not).
+
+### Fixed
+
+- The approval page and the console reached the issuer people sign in
+  with trusting the system's CAs only, not that issuer's `ca_file` (the
+  first of `http.issuers` without `http.issuer`): with an identity
+  provider whose certificate a private CA signed, tokens were accepted
+  but signing in failed with "Sign-in unavailable". They trust it as
+  the token checks do, with its `ca_file` too. The doctor's
+  `approval-page` check does the same, and asks the sign-in issuer
+  rather than only `http.issuer`; its hint for an unknown CA names
+  `ca_file` (#476).
+- A replica's Lease could stay in the gateway's namespace after its
+  replica was gone: a replica deleted its own Lease only, when it
+  stopped, with a version that a renewal at the same time could have
+  made stale (Run's and Drain's), and a replica that never stopped
+  cleanly (killed, its node lost) left its Lease for good. Renewals are
+  serialized, a conflicted give-up is retried with the current version,
+  and the replicas delete the Leases of others that ran out a minute ago
+  or more (with the version listed, so a renewed one is kept). The kind
+  job's check that the replicas hand their Leases over failed on it
+  once (#478).
+
 ## v2.1.0 — 2026-11-28
 
 A cluster gateway as several replicas, and MCP servers found in the
