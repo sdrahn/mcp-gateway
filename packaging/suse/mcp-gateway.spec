@@ -12,7 +12,7 @@
 %{!?_distconfdir: %global _distconfdir %{_sysconfdir}}
 
 Name:           mcp-gateway
-Version:        2.1.1
+Version:        2.1.2
 Release:        0
 Summary:        Policy-enforcing gateway for MCP servers
 # MIT for mcp-gateway; the others for the vendored Go modules linked in.

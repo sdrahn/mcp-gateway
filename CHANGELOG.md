@@ -5,7 +5,13 @@ All notable changes to mcp-gateway. Versions follow
 role data and APIs change compatibly: what goes away is deprecated in one
 minor release (with a warning) and removed in the next.
 
-## Unreleased
+## v2.1.2 — 2026-11-29
+
+A fix for 2.1.1: signing in to the approval page and the console with
+the sign-in issuer's `ca_file` failed against an identity provider that
+speaks HTTP/2, such as Keycloak (#484). Upgrading from 2.1.1 needs no
+changes; restart the gateway after the update (on a host,
+`systemctl restart mcp-gateway.service`; the package does not).
 
 ### Fixed
 
