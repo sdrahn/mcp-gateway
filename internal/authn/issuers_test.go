@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/sdrahn/mcp-gateway/internal/config"
 )
@@ -212,5 +213,47 @@ func TestCheckIssuers(t *testing.T) {
 	down := NewOAuth(config.HTTP{Issuer: cluster.srv.URL, Audience: audience}, org.srv.Client())
 	if st := down.CheckIssuers(context.Background()); len(st) != 1 || st[0].Err == nil || st[0].Keys != 0 {
 		t.Errorf("an issuer that does not answer: %+v", st)
+	}
+}
+
+// WithCA keeps the base client's transport settings (a proxy of nil: the
+// identity provider reached directly) and its timeout; SignInClient
+// trusts the sign-in issuer's ca_file only.
+func TestWithCA(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+	t.Cleanup(srv.Close)
+	caFile := filepath.Join(t.TempDir(), "ca.crt")
+	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	base := &http.Client{Timeout: 7 * time.Second, Transport: &http.Transport{Proxy: nil}}
+	c, err := WithCA(base, caFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tr := c.Transport.(*http.Transport); tr.Proxy != nil || c.Timeout != 7*time.Second {
+		t.Errorf("settings not kept: proxy %v, timeout %v", tr.Proxy != nil, c.Timeout)
+	}
+	if bt := base.Transport.(*http.Transport).TLSClientConfig; bt != nil && bt.RootCAs != nil {
+		t.Error("base changed")
+	}
+	if resp, err := c.Get(srv.URL); err != nil {
+		t.Errorf("with the CA: %v", err)
+	} else {
+		_ = resp.Body.Close()
+	}
+	if _, err := base.Get(srv.URL); err == nil {
+		t.Error("base trusts the CA")
+	}
+	people := config.HTTP{Issuers: []config.Issuer{{Issuer: srv.URL, CAFile: caFile}}}
+	if c, err := SignInClient(people, base); err != nil || c == base {
+		t.Errorf("sign-in issuer with ca_file: %v", err)
+	}
+	if c, err := SignInClient(config.HTTP{Issuer: srv.URL, Issuers: people.Issuers}, base); err != nil || c != base {
+		t.Errorf("http.issuer, which has no ca_file: %v", err)
+	}
+	missing := config.HTTP{Issuers: []config.Issuer{{Issuer: srv.URL, CAFile: filepath.Join(t.TempDir(), "missing.crt")}}}
+	if c, err := SignInClient(missing, base); err == nil || c != base || !strings.Contains(err.Error(), "sign-in issuer's ca_file") {
+		t.Errorf("a missing ca_file: %v", err)
 	}
 }

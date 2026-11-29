@@ -5,6 +5,20 @@ All notable changes to mcp-gateway. Versions follow
 role data and APIs change compatibly: what goes away is deprecated in one
 minor release (with a warning) and removed in the next.
 
+## Unreleased
+
+### Fixed
+
+- The approval page and the console reached the issuer people sign in
+  with trusting the system's CAs only, not that issuer's `ca_file` (the
+  first of `http.issuers` without `http.issuer`): with an identity
+  provider whose certificate a private CA signed, tokens were accepted
+  but signing in failed with "Sign-in unavailable". They trust it as
+  the token checks do, with its `ca_file` too. The doctor's
+  `approval-page` check does the same, and asks the sign-in issuer
+  rather than only `http.issuer`; its hint for an unknown CA names
+  `ca_file` (#476).
+
 ## v2.1.0 — 2026-11-28
 
 A cluster gateway as several replicas, and MCP servers found in the

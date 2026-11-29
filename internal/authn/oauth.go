@@ -92,7 +92,7 @@ func NewOAuth(cfg config.HTTP, client *http.Client) *OAuth {
 	for _, is := range cfg.AllIssuers() {
 		k := &issuerKeys{o: o, cfg: is, jwksURL: is.JWKSURL, client: client}
 		if is.CAFile != "" {
-			k.client, k.clientErr = clientWithCA(client, is.CAFile)
+			k.client, k.clientErr = WithCA(client, is.CAFile)
 		}
 		o.issuers[is.Issuer] = k
 	}
@@ -104,9 +104,28 @@ func NewOAuth(cfg config.HTTP, client *http.Client) *OAuth {
 	return o
 }
 
-// clientWithCA is base trusting the CA certificates in caFile besides the
-// system's.
-func clientWithCA(base *http.Client, caFile string) (*http.Client, error) {
+// SignInClient is base trusting the sign-in issuer's ca_file
+// (config.HTTP.SignInCAFile) besides the system's CAs, as the token
+// checks trust it for its key set: the client the approval page, the
+// console and the doctor reach the issuer people sign in with. Without a
+// ca_file: base.
+func SignInClient(h config.HTTP, base *http.Client) (*http.Client, error) {
+	f := h.SignInCAFile()
+	if f == "" {
+		return base, nil
+	}
+	c, err := WithCA(base, f)
+	if err != nil {
+		return base, fmt.Errorf("the sign-in issuer's %w", err)
+	}
+	return c, nil
+}
+
+// WithCA is a copy of base that also trusts the CA certificates in caFile,
+// besides the system's. It keeps base's transport settings (its proxy
+// among them); base without a transport of its own gets a copy of the
+// default one.
+func WithCA(base *http.Client, caFile string) (*http.Client, error) {
 	pem, err := os.ReadFile(caFile)
 	if err != nil {
 		return nil, fmt.Errorf("ca_file: %w", err)
@@ -118,8 +137,16 @@ func clientWithCA(base *http.Client, caFile string) (*http.Client, error) {
 	if !pool.AppendCertsFromPEM(pem) {
 		return nil, fmt.Errorf("ca_file: %s has no PEM certificate", caFile)
 	}
-	tr := http.DefaultTransport.(*http.Transport).Clone()
-	tr.TLSClientConfig = &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}
+	var tr *http.Transport
+	if t, ok := base.Transport.(*http.Transport); ok && t != nil {
+		tr = t.Clone()
+	} else {
+		tr = http.DefaultTransport.(*http.Transport).Clone()
+	}
+	if tr.TLSClientConfig == nil {
+		tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	}
+	tr.TLSClientConfig.RootCAs = pool
 	c := *base
 	c.Transport = tr
 	return &c, nil

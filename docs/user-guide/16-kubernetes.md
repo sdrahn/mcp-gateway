@@ -520,8 +520,11 @@ http:
   ```
 
 People sign in with the organization's identity provider
-(`http.issuer`) on the approval page and with `mcp-gateway-admin
---gateway`, as with a host gateway.
+(`http.issuer`, else the first of `http.issuers`) on the approval page
+and with `mcp-gateway-admin --gateway`, as with a host gateway. A
+provider whose certificate a private CA signed goes first in
+`http.issuers`, with `ca_file` naming that CA: the token checks, the
+page, the console and the doctor trust it with that CA.
 
 ## Servers in the cluster
 

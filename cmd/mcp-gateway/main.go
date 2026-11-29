@@ -992,13 +992,19 @@ func newApprovalPage(log *slog.Logger, gw *config.Gateway, b *broker.Broker, aud
 			return nil, fmt.Errorf("approvals.page.client_secret_file: %s is empty", pc.ClientSecretFile)
 		}
 	}
+	// The gateway reaches the identity provider directly, as for its key
+	// set, and trusts it as the token checks do: with its ca_file too.
+	client, err := authn.SignInClient(gw.HTTP, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{Proxy: nil}})
+	if err != nil {
+		// As for the tokens: the gateway starts, and the page says it
+		// cannot reach the provider; the doctor names the file.
+		log.Warn("approval page: "+err.Error()+"; trusting the system's CAs only", "issuer", gw.HTTP.SignInIssuer())
+	}
 	pg := &approvalpage.Page{
 		Issuer: gw.HTTP.SignInIssuer(), Origin: gw.PageOrigin(),
 		ClientID: pc.ClientID, ClientSecret: secret, DeviceClientID: pc.DeviceClientID,
 		Scopes: pc.Scopes, SessionTTL: pc.SessionTTL, Broker: b, Audit: auditLog, Log: log,
-		// The gateway reaches the identity provider directly, as for its
-		// key set.
-		Client: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{Proxy: nil}},
+		Client: client,
 	}
 	// The system's logo and name, as Cockpit's login page shows them.
 	pg.Branding = approvalpage.LoadBranding(approvalpage.CockpitBranding, approvalpage.OSRelease)

@@ -233,10 +233,17 @@ func ApprovalPage(ctx context.Context, gw *config.Gateway, client *http.Client, 
 			return fail("approvals.page.client_secret_file: " + pg.ClientSecretFile + " is empty")
 		}
 	}
+	// The issuer people sign in with (http.issuer, else the first of
+	// http.issuers), trusted as the page trusts it: with its ca_file.
+	issuer := gw.HTTP.SignInIssuer()
+	client, err := authn.SignInClient(gw.HTTP, client)
+	if err != nil {
+		return fail(err.Error(), "the page cannot reach "+issuer+" without it: make the file readable by the gateway, with the CA's certificate (PEM)")
+	}
 	var md metadata
-	discovery := strings.TrimSuffix(gw.HTTP.Issuer, "/") + "/.well-known/openid-configuration"
+	discovery := strings.TrimSuffix(issuer, "/") + "/.well-known/openid-configuration"
 	if err := getJSON(ctx, client, discovery, &md); err != nil {
-		return fail(fmt.Sprintf("%s: %v", discovery, err), reachHint(err, gw.HTTP.Issuer)...)
+		return fail(fmt.Sprintf("%s: %v", discovery, err), reachHint(err, issuer)...)
 	}
 	if md.AuthorizationEndpoint == "" || md.TokenEndpoint == "" {
 		return fail("the identity provider names no authorization_endpoint or token_endpoint: approvers cannot sign in")
@@ -354,7 +361,8 @@ func reachHint(err error, target string) []string {
 	switch {
 	case errors.As(err, &unknown):
 		return []string{"the gateway verifies the identity provider's certificate with the system's CA certificates:",
-			"add the CA that signed it, e.g. cp idp-ca.pem /etc/pki/trust/anchors/ && update-ca-certificates"}
+			"add the CA that signed it, e.g. cp idp-ca.pem /etc/pki/trust/anchors/ && update-ca-certificates,",
+			"or list the provider in http.issuers with ca_file naming that CA (first, for the one people sign in with)"}
 	case errors.As(err, &hostname):
 		return []string{"the identity provider's certificate does not name the host in " + target}
 	}
