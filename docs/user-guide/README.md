@@ -37,29 +37,54 @@ message is explained.
 ## Quick start (openSUSE Tumbleweed)
 
 ```bash
-# 1. Install (repository: the OBS project that builds mcp-gateway)
-zypper install mcp-gateway mcp-gateway-cockpit mcp-gateway-desktop
+# 1. Install (repository: the OBS project that builds mcp-gateway);
+#    mcp-gateway-fs-server brings the file server "fs"
+zypper install mcp-gateway mcp-gateway-fs-server mcp-gateway-cockpit mcp-gateway-desktop
 
 # 2. Let a user connect, and start the service
 usermod -aG mcp-users alice
 systemctl enable --now mcp-gateway.service
 
-# 3. Register an MCP server
-cat >/etc/mcp-gateway/servers.d/git.yaml <<'EOF'
-name: git
-command: ["/usr/libexec/mcp-servers/mcp-git"]
-EOF
-systemctl reload mcp-gateway.service    # or wait 10 s: definitions are reloaded
+# 3. The server "fs" is registered already: the program is
+#    /usr/libexec/mcp-servers/mcp-server-fs, its definition
+#    /usr/share/mcp-gateway/servers.d/fs-demo.yaml (see below)
+mcp-gateway-admin servers
 
-# 4. Give the user a role (developers may use git; see chapter 6)
-#    in /etc/mcp-gateway/policy/rbac/data.yaml (a copy of
-#    /usr/share/mcp-gateway/rbac/data.yaml):
+# 4. Give the user a role (developers may use fs; see chapter 6): the
+#    shipped role data binds the group "dev" to "developer"
+groupadd -f dev && usermod -aG dev alice
+#    or bind alice herself, in /etc/mcp-gateway/policy/rbac/data.yaml
+#    (a copy of /usr/share/mcp-gateway/rbac/data.yaml):
 #    bindings:
 #      users: {alice: [developer]}
 
-# 5. As alice, point the agent at the gateway
-#    { "command": "mcp-connect", "args": ["--server", "git"] }
+# 5. As alice (logged in again), point the agent at the gateway
+#    { "command": "mcp-connect", "args": ["--server", "fs"] }
+#    or, for Claude Code:
+#    claude mcp add --scope user fs -- mcp-connect --server fs
 ```
+
+**Where a server lives.** The programs of the servers that come with the
+packages are in `/usr/libexec/mcp-servers/`, and each package installs the
+definition that registers its server in `/usr/share/mcp-gateway/servers.d/`.
+Do not edit those; to change one, copy it to
+`/etc/mcp-gateway/servers.d/` under the same file name (an empty file of
+that name disables the server).
+
+A server of your own, or from a third party (for example an `npx` or
+`uvx` server, or a program you built), is not registered by installing
+it: write its definition in `/etc/mcp-gateway/servers.d/NAME.yaml`, with
+the path of its program. Without that file the gateway does not know the
+server, and with a wrong path `mcp-gateway-admin doctor` and the Cockpit
+self-check report `program ...: not found`:
+
+```yaml
+# /etc/mcp-gateway/servers.d/mytool.yaml
+name: mytool
+command: ["/usr/local/bin/mytool", "--stdio"]
+```
+
+Chapter 4 describes the definition and its isolation.
 
 Then open Cockpit (`https://<host>:9090`, "MCP Gateway") to decide on
 approvals, watch the servers and read the audit records.

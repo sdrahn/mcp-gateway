@@ -6,10 +6,15 @@ channels, and the place to watch servers and clients, maintain role bindings and
 read audit records.
 
 ```bash
-zypper install mcp-gateway-cockpit
+zypper install cockpit mcp-gateway-cockpit
 systemctl enable --now cockpit.socket
 firewall-cmd --permanent --add-service=cockpit && firewall-cmd --reload
 ```
+
+`mcp-gateway-cockpit` requires only `cockpit-bridge`, not Cockpit's web
+server (`cockpit-ws`, which provides `cockpit.socket`). Install `cockpit`
+as well, as above; without it `systemctl enable --now cockpit.socket`
+fails with `Unit cockpit.socket does not exist`.
 
 Open `https://<host>:9090`, log in with your local account and choose
 **MCP Gateway** (at the end of the main list, above *Tools*). Addresses:

@@ -37,7 +37,7 @@ zypper install mcp-gateway-exec-server  # optional: command server "exec" (chapt
 zypper install mcp-gateway-restarts-server  # optional: server "restarts", pending restarts after an update (chapter 13)
 zypper install mcp-gateway-storage-server   # optional: server "storage", disk health and btrfs errors, read only (chapter 13)
 zypper install mcp-gateway-tools      # optional: inspect, profile, review for adding servers (chapter 4)
-zypper install mcp-gateway-profile-systemd  # optional: setup of a system management server (chapter 13)
+zypper install mcp-gateway-profile-systemd mcp-server-systemd  # optional: setup of a system management server and the server itself (chapter 13)
 ```
 
 `mcp-gateway-selinux` is pulled in automatically where the targeted
@@ -57,7 +57,7 @@ transactional updates, `/usr` is read-only: packages are installed into
 a new snapshot that becomes active at the next boot.
 
 ```bash
-transactional-update pkg install mcp-gateway mcp-gateway-profile-systemd systemd-mcp
+transactional-update pkg install mcp-gateway mcp-gateway-profile-systemd mcp-server-systemd
 reboot
 ```
 
@@ -133,8 +133,9 @@ Users must log in again after being added to `mcp-users`.
 
 ```bash
 zypper install mcp-gateway-fs-server
-systemctl reload mcp-gateway.service    # or wait 10 s
-usermod -aG dev alice           # "developer" role in the shipped role data
+systemctl reload mcp-gateway.service            # or wait 10 s
+getent group dev || groupadd dev                # the shipped role data binds this group to "developer"
+usermod -aG dev alice                           # "developer" role in the shipped role data
 ```
 
 As alice (after logging in again), start an MCP client with

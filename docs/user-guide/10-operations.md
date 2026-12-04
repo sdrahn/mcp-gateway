@@ -577,7 +577,7 @@ ausearch -m AVC -ts recent | grep mcpsrv
 
 | Cause | Fix |
 |---|---|
-| the program is not executable or not found | the first element of `command` must be an absolute path to an executable |
+| the program is not executable or not found (the doctor: `FAIL program systemd: /usr/bin/systemd-mcp: not found`) | the first element of `command` must be an absolute path to an executable. For the servers of the setup packages (`mcp-gateway-profile-*`) the program is not part of the setup package, which only recommends it: install it too, e.g. the package `mcp-server-systemd` (the program `systemd-mcp`) for `mcp-gateway-profile-systemd` (chapter 13, "Setup packages") |
 | SELinux denies the program as entry point | label it with the domain's `_exec_t` type or add `corecmd_bin_entry_type` (chapter 4) |
 | SELinux denies what the server does | extend the server's module (permissive + `audit2allow`) |
 | the server needs the network / a writable home | `network: true`, `sandbox.protect_home: read-write` |
