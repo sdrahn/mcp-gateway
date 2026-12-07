@@ -530,20 +530,50 @@ func TestLandlock(t *testing.T) {
 		{fs, LandlockKernel{}, true, Warn, "no Landlock in this kernel: instances of fs start without the restriction"},
 		{fs, LandlockKernel{Disabled: true}, true, Warn, "Landlock is in the kernel but not in its LSM list: instances of fs"},
 	} {
-		rs := Landlock(c.backends, c.k, c.launcher)
+		rs := Landlock(c.backends, c.k, c.launcher, false)
 		if len(rs) != 1 || rs[0].Status != c.status || !strings.Contains(rs[0].Summary, c.summary) {
 			t.Errorf("%v %+v launcher %v: %+v", sortedKeys(c.backends), c.k, c.launcher, rs)
 		}
 	}
-	if rs := Landlock(fs, LandlockKernel{ABI: 5}, true); rs[0].Status != OK || len(rs[0].Details) != 1 ||
+	if rs := Landlock(fs, LandlockKernel{ABI: 5}, true, false); rs[0].Status != OK || len(rs[0].Details) != 1 ||
 		!strings.Contains(rs[0].Details[0], "fs: left out by the kernel: scoping") {
 		t.Errorf("ABI 5: %+v", rs)
 	}
-	if rs := Landlock(tcp, LandlockKernel{ABI: 3}, true); rs[0].Status != OK || !strings.Contains(rs[0].Details[0], "web: left out by the kernel: TCP ports (ABI 4)") {
+	if rs := Landlock(tcp, LandlockKernel{ABI: 3}, true, false); rs[0].Status != OK || !strings.Contains(rs[0].Details[0], "web: left out by the kernel: TCP ports (ABI 4)") {
 		t.Errorf("ABI 3, TCP: %+v", rs)
 	}
-	if rs := Landlock(fs, LandlockKernel{Disabled: true}, true); !strings.Contains(rs[0].Details[0], "lsm= boot parameter") {
+	if rs := Landlock(fs, LandlockKernel{Disabled: true}, true, false); !strings.Contains(rs[0].Details[0], "lsm= boot parameter") {
 		t.Errorf("disabled: %+v", rs)
+	}
+}
+
+// With AppArmor (needed), Landlock keeps a server's instances apart
+// (D26): without it, a server with landlock fails, required or not, and
+// the kernel is worth a warning even when no server asks for Landlock.
+// An older ABI is not a failure: what it leaves out is told, as before.
+func TestLandlockNeeded(t *testing.T) {
+	none := map[string]*config.Backend{"git": {Name: "git"}}
+	fs := map[string]*config.Backend{"fs": {Name: "fs", Landlock: &landlock.Rules{Write: []string{"${HOME}"}}}}
+	for _, c := range []struct {
+		backends map[string]*config.Backend
+		k        LandlockKernel
+		status   Status
+		summary  string
+	}{
+		{none, LandlockKernel{}, Warn, "with AppArmor it keeps the instances of a server apart"},
+		{none, LandlockKernel{ABI: 3}, OK, "Landlock ABI 3; no server definition"},
+		{fs, LandlockKernel{}, Fail, "instances of fs cannot start (with AppArmor, Landlock keeps the instances of a server apart)"},
+		{fs, LandlockKernel{Disabled: true}, Fail, "not in its LSM list: instances of fs cannot start"},
+		{fs, LandlockKernel{ABI: 3}, OK, "Landlock ABI 3: instances of fs start restricted"},
+	} {
+		rs := Landlock(c.backends, c.k, true, true)
+		if len(rs) != 1 || rs[0].Status != c.status || !strings.Contains(rs[0].Summary, c.summary) {
+			t.Errorf("%v %+v: %+v", sortedKeys(c.backends), c.k, rs)
+		}
+	}
+	// The fix names the kernel only: required is not what refuses here.
+	if rs := Landlock(fs, LandlockKernel{}, true, true); slices.ContainsFunc(rs[0].Details, func(d string) bool { return strings.Contains(d, "drop required") }) {
+		t.Errorf("fix: %+v", rs[0].Details)
 	}
 }
 

@@ -320,3 +320,40 @@ func TestMarshalYAML(t *testing.T) {
 		}
 	}
 }
+
+// Present refuses a kernel without Landlock, like Required, but not one
+// that applies only part of the rules (D26): an instance there runs,
+// with what the kernel leaves out told in the result.
+func TestRestrictPresent(t *testing.T) {
+	if ABI() == 0 {
+		// Nothing is restricted without Landlock: Restrict only answers.
+		if _, err := Restrict(Rules{Present: true}); !errors.Is(err, ErrNoLandlock) {
+			t.Errorf("present without Landlock: %v", err)
+		}
+		if _, err := Restrict(Rules{}); err != nil {
+			t.Errorf("not present: %v", err)
+		}
+		return
+	}
+	root := tree(t)
+	res := runChild(t, childCase{Root: root, Rules: Rules{Present: true, Write: []string{filepath.Join(root, "mine")}}})
+	if res.Err != "" {
+		t.Fatalf("present with Landlock ABI %d: %s", ABI(), res.Err)
+	}
+	if res.Outcome["read theirs"] != "EACCES" {
+		t.Errorf("not restricted: %+v", res.Outcome)
+	}
+}
+
+// A definition cannot set present: it is the gateway's (yaml "-").
+func TestPresentNotInDefinitions(t *testing.T) {
+	var r Rules
+	if err := yaml.Unmarshal([]byte("present: true\n"), &r); err != nil || r.Present {
+		t.Errorf("present from YAML: %v %+v", err, r)
+	}
+	b, _ := json.Marshal(Rules{Present: true})
+	var back Rules
+	if err := json.Unmarshal(b, &back); err != nil || !back.Present {
+		t.Errorf("present through JSON: %s %v", b, err)
+	}
+}

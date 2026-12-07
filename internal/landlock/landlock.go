@@ -42,6 +42,12 @@ type Rules struct {
 	// Required refuses to run without every restriction asked for (a
 	// kernel without Landlock, or without a right the rules need).
 	Required bool `yaml:"required" json:"required,omitempty"`
+	// Present refuses to run on a kernel without Landlock (ABI 0), but
+	// runs with what an older ABI applies, as Required would not. The
+	// gateway sets it, never a definition: on a host where Landlock
+	// stands in for the per-instance labels SELinux would give (AppArmor,
+	// D26).
+	Present bool `yaml:"-" json:"present,omitempty"`
 }
 
 // MarshalYAML writes r as a definition has it: unset port lists are left
@@ -115,6 +121,10 @@ func (r Result) String() string {
 // ErrRequired is returned when Required rules cannot be applied in full.
 var ErrRequired = errors.New("landlock: required, but the kernel cannot apply every restriction")
 
+// ErrNoLandlock is returned for Present rules on a kernel without
+// Landlock.
+var ErrNoLandlock = errors.New("landlock: this host needs Landlock to keep instances apart, and the kernel has none")
+
 // ABI returns the kernel's Landlock ABI version, 0 without Landlock.
 func ABI() int {
 	abi, _ := Support()
@@ -174,8 +184,11 @@ type netPortAttr struct {
 func Restrict(r Rules) (Result, error) {
 	res := Result{ABI: ABI()}
 	if res.ABI == 0 {
-		if r.Required {
+		switch {
+		case r.Required:
 			return res, ErrRequired
+		case r.Present:
+			return res, ErrNoLandlock
 		}
 		return res, nil
 	}

@@ -110,6 +110,13 @@ func DetectModule() string { return lsm.Detect() }
 // (lsm.SELinuxEnabled).
 func SELinuxEnabled() bool { return lsm.SELinuxEnabled() }
 
+// LandlockNeeded reports whether instances confined by module need
+// Landlock to be kept apart: with AppArmor, whose profile is the
+// server's and not the instance's, Landlock gives each instance its own
+// trees, as SELinux's MCS pairs do (D26). A definition with landlock
+// then does not start on a kernel without it.
+func LandlockNeeded(module string) bool { return module == ModuleAppArmor }
+
 // ChooseModule returns the module to use for supervisor.selinux and the
 // detected module: "on" is SELinux whatever is detected, "off" rules
 // SELinux out (another module detected is still used), "auto" is what is

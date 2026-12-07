@@ -97,7 +97,7 @@ func TestInstancePodTranslatesSandbox(t *testing.T) {
 			}
 			// ExecStart= → the bridge, then the same command line
 			dash := slices.Index(c.Args, "--")
-			if c.Command[0] != bridgeDir+"/mcp-stdio-bridge" || dash < 0 || !slices.Equal(c.Args[dash+1:], command(b, p)) ||
+			if c.Command[0] != bridgeDir+"/mcp-stdio-bridge" || dash < 0 || !slices.Equal(c.Args[dash+1:], command(b, p, false)) ||
 				!strings.Contains(fmt.Sprint(props["ExecStart"]), "/usr/bin/tickets-mcp") {
 				t.Errorf("command %q %q", c.Command, c.Args)
 			}

@@ -33,7 +33,7 @@ func alice() principal.Principal {
 func TestCommandLandlock(t *testing.T) {
 	b := &config.Backend{Name: "fs", Command: []string{"/usr/bin/fs", "--root", "${HOME}"},
 		Landlock: &landlock.Rules{Write: []string{"${HOME}"}, Read: []string{"/srv/${USER}"}, TCPConnect: []int{}}}
-	got := command(b, alice())
+	got := command(b, alice(), false)
 	if len(got) != 7 || got[0] != config.LandlockLauncher || got[1] != "-rules" || got[3] != "--" ||
 		!slices.Equal(got[4:], []string{"/usr/bin/fs", "--root", "/home/alice"}) {
 		t.Fatalf("command = %q", got)
@@ -45,8 +45,19 @@ func TestCommandLandlock(t *testing.T) {
 	if !slices.Equal(r.Write, []string{"/home/alice"}) || !slices.Equal(r.Read, []string{"/srv/alice"}) || r.TCPConnect == nil {
 		t.Errorf("rules %s", got[2])
 	}
+	if r.Present {
+		t.Error("present without the module that needs it")
+	}
+	// With AppArmor the rules refuse a kernel without Landlock (D26).
+	var pr landlock.Rules
+	if err := json.Unmarshal([]byte(command(b, alice(), LandlockNeeded(ModuleAppArmor))[2]), &pr); err != nil || !pr.Present {
+		t.Errorf("present: %+v %v", pr, err)
+	}
+	if LandlockNeeded(ModuleSELinux) || LandlockNeeded(ModuleNone) {
+		t.Error("Landlock needed without AppArmor")
+	}
 	var d landlock.Rules
-	_ = json.Unmarshal([]byte(command(b, principal.Discovery)[2]), &d)
+	_ = json.Unmarshal([]byte(command(b, principal.Discovery, false)[2]), &d)
 	if len(d.Write) != 0 || !slices.Contains(d.Read, "/") {
 		t.Errorf("discovery rules %+v", d)
 	}
@@ -66,7 +77,7 @@ func TestCommandAndEnvironment(t *testing.T) {
 		Command: []string{"/usr/bin/fs", "--root", "${HOME}", "--keep", "${OTHER}"},
 		Env:     map[string]string{"FOO": "${USER}-x"},
 	}
-	got := command(b, alice())
+	got := command(b, alice(), false)
 	want := []string{"/usr/bin/fs", "--root", "/home/alice", "--keep", "${OTHER}"}
 	if !slices.Equal(got, want) {
 		t.Errorf("command = %q", got)

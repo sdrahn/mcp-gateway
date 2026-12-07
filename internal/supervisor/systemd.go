@@ -135,7 +135,7 @@ func (s *Systemd) Properties(b *config.Backend, p principal.Principal, fd int, l
 	}
 	props := []sddbus.Property{
 		sddbus.PropDescription(fmt.Sprintf("MCP backend %s for %s", b.Name, p.Sub)),
-		sddbus.PropExecStart(command(b, p), false),
+		sddbus.PropExecStart(command(b, p, LandlockNeeded(s.ModuleName())), false),
 		prop("Environment", environment(b, p)),
 		prop("StandardInputFileDescriptor", dbus.UnixFD(fd)),
 		prop("StandardOutputFileDescriptor", dbus.UnixFD(fd)),
