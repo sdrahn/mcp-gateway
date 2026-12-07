@@ -1787,6 +1787,13 @@ if command -v semanage >/dev/null && command -v openssl >/dev/null; then
 	jq '.scopes = {"mcp:read": {"permissions": [{"server": "fs", "tool": "read_*"}]}, "mcp:write": {"roles": ["tester"]}}' \
 		/etc/mcp-gateway/policy/rbac/data.yaml >/root/hl-data.json &&
 		cat /root/hl-data.json >/etc/mcp-gateway/policy/rbac/data.yaml
+	# Reads pass with the ceiling or without it: wait for OPA to hold it
+	# (rendered by mcp-policy-render), or the write below may beat it.
+	hl_ceiling() {
+		curl -s --unix-socket /run/mcp-gateway/opa.sock http://opa/v1/data/mcp/rbac/scopes |
+			jq -e '.result["mcp:read"] and .result["mcp:write"]' >/dev/null
+	}
+	check "OPA has the role data's scope ceiling" eventually 20 hl_ceiling
 	hl_read=$(hl_tok "aud=$hl_url&sub=alice&preferred_username=alice&scope=mcp+mcp:read")
 	hl_open "$hl_read"
 	hl_reads() { hl_call "$hl_read" read_file '{"path":"/home/alice/secret.txt"}' && hl_ok "alice secret"; }
