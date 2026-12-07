@@ -17,6 +17,9 @@ principals[].principal.home
 principals[].principal.iss
 principals[].principal.roles
 principals[].principal.scopes
+principals[].principal.security_label
+principals[].principal.security_label.label
+principals[].principal.security_label.module
 principals[].principal.selinux
 principals[].principal.session_id
 principals[].principal.sub

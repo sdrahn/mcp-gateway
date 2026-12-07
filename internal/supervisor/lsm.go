@@ -1,24 +1,21 @@
 package supervisor
 
 import (
-	"bufio"
 	"fmt"
-	"io"
-	"os"
-	"strings"
 
 	sddbus "github.com/coreos/go-systemd/v22/dbus"
 	"github.com/godbus/dbus/v5"
 
 	"github.com/sdrahn/mcp-gateway/internal/config"
+	"github.com/sdrahn/mcp-gateway/internal/lsm"
 )
 
 // The Linux security modules an instance may be confined by, besides
 // systemd's sandbox and Landlock (docs/architecture.md, section 5.8; D26).
 const (
-	ModuleSELinux  = "selinux"
-	ModuleAppArmor = "apparmor"
-	ModuleNone     = "none"
+	ModuleSELinux  = lsm.SELinux
+	ModuleAppArmor = lsm.AppArmor
+	ModuleNone     = lsm.None
 )
 
 // Module is the Linux security module that confines a backend's
@@ -106,27 +103,12 @@ func unitProp(name string, v any) sddbus.Property {
 	return sddbus.Property{Name: name, Value: dbus.MakeVariant(v)}
 }
 
-// apparmorEnabled is where the kernel says whether AppArmor is enabled
-// ("Y"), readable by any process, unlike securityfs.
-const apparmorEnabled = "/sys/module/apparmor/parameters/enabled"
+// DetectModule returns the module the host enforces (lsm.Detect).
+func DetectModule() string { return lsm.Detect() }
 
-// DetectModule returns the security module the host enforces:
-// ModuleSELinux when selinuxfs is mounted, else ModuleAppArmor when the
-// kernel has AppArmor enabled, else ModuleNone.
-func DetectModule() string {
-	if SELinuxEnabled() {
-		return ModuleSELinux
-	}
-	b, err := os.ReadFile(apparmorEnabled)
-	if err == nil && appArmorOn(b) {
-		return ModuleAppArmor
-	}
-	return ModuleNone
-}
-
-func appArmorOn(b []byte) bool {
-	return strings.TrimSpace(string(b)) == "Y"
-}
+// SELinuxEnabled reports whether SELinux is enabled on this host
+// (lsm.SELinuxEnabled).
+func SELinuxEnabled() bool { return lsm.SELinuxEnabled() }
 
 // ChooseModule returns the module to use for supervisor.selinux and the
 // detected module: "on" is SELinux whatever is detected, "off" rules
@@ -140,30 +122,4 @@ func ChooseModule(selinux, detected string) string {
 		return ModuleNone
 	}
 	return detected
-}
-
-// SELinuxEnabled reports whether SELinux is enabled on this host: whether
-// selinuxfs is mounted. It reads the mount table rather than selinuxfs
-// itself, which a confined process may not be allowed to look at.
-func SELinuxEnabled() bool {
-	f, err := os.Open("/proc/self/mountinfo")
-	if err != nil {
-		_, err := os.Stat("/sys/fs/selinux/enforce")
-		return err == nil
-	}
-	defer func() { _ = f.Close() }()
-	return hasSELinuxFS(f)
-}
-
-// hasSELinuxFS reports whether a mountinfo table lists a selinuxfs mount.
-func hasSELinuxFS(r io.Reader) bool {
-	sc := bufio.NewScanner(r)
-	for sc.Scan() {
-		// ... mount-point options [optional fields] - fstype source super-options
-		_, after, ok := strings.Cut(sc.Text(), " - ")
-		if ok && strings.HasPrefix(after, "selinuxfs ") {
-			return true
-		}
-	}
-	return false
 }

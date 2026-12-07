@@ -24,14 +24,6 @@ func TestChooseModule(t *testing.T) {
 	}
 }
 
-func TestAppArmorOn(t *testing.T) {
-	for in, want := range map[string]bool{"Y\n": true, "Y": true, "N\n": false, "": false} {
-		if got := appArmorOn([]byte(in)); got != want {
-			t.Errorf("appArmorOn(%q) = %v", in, got)
-		}
-	}
-}
-
 // SELinux reserves a pair per unprivileged instance and gives it back;
 // a privileged one gets none. Unconfined reserves and sets nothing.
 func TestModules(t *testing.T) {

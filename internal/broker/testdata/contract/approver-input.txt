@@ -47,6 +47,9 @@ request.principal.home
 request.principal.iss
 request.principal.roles
 request.principal.scopes
+request.principal.security_label
+request.principal.security_label.label
+request.principal.security_label.module
 request.principal.selinux
 request.principal.session_id
 request.principal.sub

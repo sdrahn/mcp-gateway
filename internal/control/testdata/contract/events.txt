@@ -38,6 +38,9 @@ pending.principal.home
 pending.principal.iss
 pending.principal.roles
 pending.principal.scopes
+pending.principal.security_label
+pending.principal.security_label.label
+pending.principal.security_label.module
 pending.principal.selinux
 pending.principal.session_id
 pending.principal.sub
@@ -82,6 +85,9 @@ review.principal.home
 review.principal.iss
 review.principal.roles
 review.principal.scopes
+review.principal.security_label
+review.principal.security_label.label
+review.principal.security_label.module
 review.principal.selinux
 review.principal.session_id
 review.principal.sub

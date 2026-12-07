@@ -121,6 +121,7 @@ not enforce.
     "groups": ["users", "dev"],
     "home": "/home/alice",
     "transport": "unix",
+    "security_label": {"module": "selinux", "label": "unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023"},
     "selinux": "unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023",
     "client": {"name": "some-agent", "version": "1.2"},
     "session_id": "4f1c…",
@@ -157,7 +158,8 @@ not enforce.
 | `principal.groups` | local groups, plus the token's groups for remote principals |
 | `principal.scopes` | the token's scopes (`scope`, else `scp`); remote principals only. The shipped policy uses them only as a ceiling (chapter 6); a scope never grants |
 | `principal.transport` | `unix` or `http` |
-| `principal.selinux` | the local client's SELinux context; empty for remote clients |
+| `principal.security_label` | the label the local client's socket carries, with its security module: `{"module": "selinux", "label": "staff_u:staff_r:staff_t:s0-s0:c0.c1023"}`; on a host with AppArmor `{"module": "apparmor", "label": "/usr/bin/agent (enforce)"}` (or `"unconfined"`). Absent for remote clients and clients without a label |
+| `principal.selinux` | the local client's SELinux context, on a host with SELinux (the same as `security_label.label` there); empty elsewhere and for remote clients |
 | `principal.client` | **self-reported** by the agent; never base a decision on it |
 | `principal.session_id` | the MCP session; absent for a request of an agent of MCP 2026-07-28, which has none |
 | `principal.cert` | the verified client certificate (mTLS); absent without one |
@@ -442,6 +444,18 @@ import rego.v1
 denied if {
 	input.principal.transport == "unix"
 	contains(input.principal.selinux, ":container_t:")
+}
+```
+
+On a host with AppArmor the same goes by the client's profile, for
+example for an agent confined by a profile of your own named
+`agent-sandbox`:
+
+```rego
+denied if {
+	input.principal.transport == "unix"
+	input.principal.security_label.module == "apparmor"
+	startswith(input.principal.security_label.label, "agent-sandbox ")
 }
 ```
 

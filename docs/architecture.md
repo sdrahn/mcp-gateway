@@ -255,6 +255,7 @@ what policy sees as `input.principal`:
   "home": "/home/alice",
   "roles": ["developer"],
   "transport": "unix",
+  "security_label": { "module": "selinux", "label": "staff_u:staff_r:staff_t:s0-s0:c0.c1023" },
   "selinux": "staff_u:staff_r:staff_t:s0-s0:c0.c1023",
   "client": { "name": "kit", "version": "0.9.1" },
   "session_id": "3f0c…",
@@ -264,7 +265,9 @@ what policy sees as `input.principal`:
 
 (`cert` only for remote clients that presented a verified client
 certificate; `uid`, `home` and `selinux` only for local principals and
-mapped remote ones.)
+mapped remote ones; `security_label` only for local principals whose
+socket carries a label, with the module it is of (D26): `selinux` is
+that label on a host with SELinux, and absent on one with AppArmor.)
 
 - **Local:** `uid` → user name and groups via NSS (works with SSSD/IPA).
 - **Remote:** `sub`, `iss` and `groups` (claim name configurable) from the
@@ -3453,6 +3456,7 @@ cmd/
 internal/
   transport/              # unix, http (streamable), shim protocol
   authn/                  # peercred/peersec, OAuth resource server
+  lsm/                    # which security module the host enforces (D26)
   principal/
   router/                 # MCP session, namespacing, filtering
   pep/                    # OPA client, decision application, obligations

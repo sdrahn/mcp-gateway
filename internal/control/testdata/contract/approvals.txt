@@ -23,6 +23,9 @@
 [].principal.iss
 [].principal.roles
 [].principal.scopes
+[].principal.security_label
+[].principal.security_label.label
+[].principal.security_label.module
 [].principal.selinux
 [].principal.session_id
 [].principal.sub
