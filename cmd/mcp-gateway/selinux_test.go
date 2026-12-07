@@ -25,3 +25,20 @@ func TestWarnMissingSELinuxTypes(t *testing.T) {
 		t.Fatalf("log: %s", out)
 	}
 }
+
+func TestWarnMissingAppArmorProfiles(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&buf, nil))
+	backends := map[string]*config.Backend{
+		"zypp": {Name: "zypp", Confinement: config.Confinement{AppArmor: "mcp-server-zypp"}},
+		"fs":   {Name: "fs", Confinement: config.Confinement{AppArmor: "mcp-server-fs"}},
+	}
+	warnMissingAppArmorProfiles(log, backends, func() (map[string]string, error) {
+		return map[string]string{"mcp-server-fs": "enforce"}, nil
+	})
+	out := buf.String()
+	if !strings.Contains(out, "level=WARN") || !strings.Contains(out, "apparmor=mcp-server-zypp servers=zypp") ||
+		strings.Contains(out, "apparmor=mcp-server-fs") {
+		t.Fatalf("log: %s", out)
+	}
+}

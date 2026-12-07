@@ -1,0 +1,34 @@
+# AppArmor profile for systemd-mcp behind mcp-gateway
+# (mcp-gateway-profile-systemd), as mcpsrv_systemd_t: systemd and the
+# journal over the system bus, as the account mcp-sysmgmt, which polkit's
+# rules (profiles/systemd/polkit.rules) let read and, with approval,
+# change; the journal's files and man pages, read only.
+
+abi <abi/3.0>,
+include <tunables/global>
+
+profile mcp-server-systemd flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/mcp-server>
+  include <abstractions/mcp-server-no-gateway-etc>
+  include <abstractions/dbus-strict>
+
+  /usr/bin/systemd-mcp mrix,
+
+  dbus (send, receive) bus=system,
+
+  /var/log/journal/ r,
+  /var/log/journal/** r,
+  /run/log/journal/ r,
+  /run/log/journal/** r,
+  /run/systemd/** r,
+  /var/cache/man/** r,
+  /usr/share/man/** r,
+  /usr/bin/{man,manpath,groff,nroff,troff,grotty,tbl,eqn,pic,preconv,zsoelim,col,gzip,zcat,xz,bzip2} mrix,
+  /usr/lib/man-db/** mrix,
+  /usr/share/groff/** r,
+
+  deny network inet,
+  deny network inet6,
+
+  include if exists <local/mcp-server-systemd>
+}

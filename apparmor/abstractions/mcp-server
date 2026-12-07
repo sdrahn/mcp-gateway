@@ -1,0 +1,39 @@
+# Every instance of an MCP server behind mcp-gateway (D26): what the
+# SELinux template mcp_gateway_backend_template gives a server domain.
+# systemd puts the instance into its server's profile (AppArmorProfile=);
+# Landlock (landlock: in the definition) keeps the server's instances
+# apart, as SELinux's MCS pairs do.
+
+  include <abstractions/base>
+
+  # stdio is the gateway's socketpair, stderr the journal stream systemd
+  # connected: both inherited.
+  unix (send, receive, getattr, getopt, setopt, shutdown) type=stream,
+
+  # Its own process, the system's state, its cgroup's limits (Go reads
+  # them), transparent huge pages (Go probes them).
+  owner @{PROC}/@{pid}/** r,
+  @{PROC}/{cpuinfo,meminfo,stat,loadavg,uptime,version,filesystems} r,
+  @{PROC}/sys/kernel/** r,
+  @{PROC}/sys/vm/overcommit_memory r,
+  /sys/fs/cgroup/** r,
+  /sys/kernel/mm/transparent_hugepage/** r,
+  /sys/devices/system/cpu/** r,
+
+  # The system's configuration, and its credentials ($CREDENTIALS_DIRECTORY,
+  # the unit's own only: systemd mounts them).
+  /etc/** r,
+  deny /etc/{shadow,gshadow}* r,
+  /run/credentials/** r,
+
+  # Definitions with landlock start through mcp-landlock, which restricts
+  # itself and executes the server's program in this profile.
+  /usr/{lib,libexec}/mcp-gateway/mcp-landlock mrix,
+
+  # Its private temporary directories (PrivateTmp=).
+  owner /tmp/** rwk,
+  owner /var/tmp/** rwk,
+
+  # The gateway's state, sockets and tokens are not a server's.
+  deny /var/lib/mcp-gateway/** rwklx,
+  deny /run/mcp-gateway/** rwklx,

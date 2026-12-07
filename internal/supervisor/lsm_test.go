@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sdrahn/mcp-gateway/internal/config"
@@ -64,5 +65,47 @@ func TestModules(t *testing.T) {
 	}
 	if (&Systemd{}).ModuleName() != ModuleNone {
 		t.Error("a Systemd without a module is not unconfined")
+	}
+}
+
+// AppArmor puts the instance's unit into the server's profile, as systemd
+// reads AppArmorProfile on a transient unit: (bs), errors not ignored.
+func TestAppArmorModule(t *testing.T) {
+	b := &config.Backend{Name: "fs", Command: []string{"/usr/bin/fs"}, RunAs: "principal",
+		Confinement: config.Confinement{SELinux: "mcpsrv_fs_t", AppArmor: "mcp-server-fs"}, SELinuxType: "mcpsrv_fs_t"}
+	m := propMap(t, &Systemd{Module: AppArmor{}}, b, alice(), "")
+	got, ok := m["AppArmorProfile"].(struct {
+		IgnoreErrors bool
+		Profile      string
+	})
+	if !ok || got.IgnoreErrors || got.Profile != "mcp-server-fs" || m["SELinuxContext"] != nil {
+		t.Errorf("AppArmorProfile %#v, SELinuxContext %v", m["AppArmorProfile"], m["SELinuxContext"])
+	}
+	if p, err := (AppArmor{}).Acquire(b); err != nil || p != "" {
+		t.Errorf("acquire: %q %v", p, err)
+	}
+	if (AppArmor{}).Name() != ModuleAppArmor || !LandlockNeeded(AppArmor{}) {
+		t.Error("name, or Landlock")
+	}
+	// No AppArmorProfile from the other modules.
+	for _, mod := range []Module{Unconfined{Module: ModuleAppArmor}, &SELinux{}} {
+		if m := propMap(t, &Systemd{Module: mod}, b, alice(), ""); m["AppArmorProfile"] != nil {
+			t.Errorf("%s: AppArmorProfile %v", mod.Name(), m["AppArmorProfile"])
+		}
+	}
+}
+
+func TestAppArmorProfilesLoaded(t *testing.T) {
+	if AppArmorReady(map[string]string{"mcp-server-fs": "enforce"}) || !AppArmorReady(map[string]string{config.DefaultAppArmorProfile: "enforce"}) {
+		t.Error("AppArmorReady goes by the generic profile")
+	}
+	backends := map[string]*config.Backend{
+		"a": {Name: "a", Confinement: config.Confinement{AppArmor: "mcp-server-x"}},
+		"b": {Name: "b", Confinement: config.Confinement{AppArmor: "mcp-server-x"}},
+		"c": {Name: "c", Confinement: config.Confinement{AppArmor: "mcp-server-fs"}},
+	}
+	missing := MissingAppArmorProfiles(backends, map[string]string{"mcp-server-fs": "enforce"})
+	if len(missing) != 1 || strings.Join(missing["mcp-server-x"], ",") != "a,b" {
+		t.Errorf("missing %v", missing)
 	}
 }

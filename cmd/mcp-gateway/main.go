@@ -43,6 +43,7 @@ import (
 	controlapi "github.com/sdrahn/mcp-gateway/internal/control"
 	"github.com/sdrahn/mcp-gateway/internal/fswatch"
 	"github.com/sdrahn/mcp-gateway/internal/kube"
+	"github.com/sdrahn/mcp-gateway/internal/lsm"
 	"github.com/sdrahn/mcp-gateway/internal/metrics"
 	"github.com/sdrahn/mcp-gateway/internal/notify"
 	"github.com/sdrahn/mcp-gateway/internal/pep"
@@ -253,6 +254,9 @@ func run(log *slog.Logger, configPath string, checkOnly bool, policyData string)
 	mcsAvoid := sd != nil && sd.ModuleName() == supervisor.ModuleSELinux && gw.Supervisor.MCSAvoid == "auto"
 	if sd != nil && sd.ModuleName() == supervisor.ModuleSELinux {
 		warnMissingSELinuxTypes(log, backends, supervisor.ContextValid)
+	}
+	if sd != nil && supervisor.LandlockNeeded(sd.Module) {
+		warnMissingAppArmorProfiles(log, backends, lsm.AppArmorProfiles)
 	}
 
 	// Before listening: a failed start leaves no socket behind.
@@ -510,6 +514,9 @@ func run(log *slog.Logger, configPath string, checkOnly bool, policyData string)
 			}
 			if sd != nil && sd.ModuleName() == supervisor.ModuleSELinux {
 				warnMissingSELinuxTypes(log, next, supervisor.ContextValid)
+			}
+			if sd != nil && supervisor.LandlockNeeded(sd.Module) {
+				warnMissingAppArmorProfiles(log, next, lsm.AppArmorProfiles)
 			}
 		},
 	}
@@ -1389,8 +1396,23 @@ func warnElevated(log *slog.Logger, name string, b *config.Backend) {
 // host whose instances AppArmor confines, which names no ports, where
 // SELinux's policy would bound them (D26).
 func checksPorts(gw *config.Gateway) bool {
-	return !gw.Container() && gw.Supervisor.Mode == "systemd" &&
-		supervisor.ChooseModule(gw.Supervisor.SELinux, supervisor.DetectModule()) == supervisor.ModuleAppArmor
+	return !gw.Container() && gw.Supervisor.Mode == "systemd" && supervisor.AppArmorConfines(gw.Supervisor.SELinux)
+}
+
+// warnMissingAppArmorProfiles logs servers whose confinement.apparmor is
+// not loaded: their instances cannot start, as systemd fails to change
+// to the profile. loaded is lsm.AppArmorProfiles outside tests.
+func warnMissingAppArmorProfiles(log *slog.Logger, backends map[string]*config.Backend, loaded func() (map[string]string, error)) {
+	profiles, err := loaded()
+	if err != nil {
+		log.Info("cannot check the servers' AppArmor profiles", "err", err)
+		return
+	}
+	missing := supervisor.MissingAppArmorProfiles(backends, profiles)
+	for _, p := range slices.Sorted(maps.Keys(missing)) {
+		log.Warn("confinement.apparmor is not a loaded AppArmor profile; install it (under /etc/apparmor.d), or instances of these servers fail to start",
+			"apparmor", p, "servers", strings.Join(missing[p], ","))
+	}
 }
 
 // warnMissingSELinuxTypes logs servers whose selinux_type the loaded

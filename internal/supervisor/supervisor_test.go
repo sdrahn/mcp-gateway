@@ -50,11 +50,11 @@ func TestCommandLandlock(t *testing.T) {
 	}
 	// With AppArmor the rules refuse a kernel without Landlock (D26).
 	var pr landlock.Rules
-	if err := json.Unmarshal([]byte(command(b, alice(), LandlockNeeded(ModuleAppArmor))[2]), &pr); err != nil || !pr.Present {
+	if err := json.Unmarshal([]byte(command(b, alice(), LandlockNeeded(AppArmor{}))[2]), &pr); err != nil || !pr.Present {
 		t.Errorf("present: %+v %v", pr, err)
 	}
-	if LandlockNeeded(ModuleSELinux) || LandlockNeeded(ModuleNone) {
-		t.Error("Landlock needed without AppArmor")
+	if LandlockNeeded(&SELinux{}) || LandlockNeeded(Unconfined{}) || LandlockNeeded(Unconfined{Module: ModuleAppArmor}) {
+		t.Error("Landlock needed without AppArmor's profiles")
 	}
 	var d landlock.Rules
 	_ = json.Unmarshal([]byte(command(b, principal.Discovery, false)[2]), &d)

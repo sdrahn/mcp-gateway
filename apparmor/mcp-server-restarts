@@ -1,0 +1,30 @@
+# AppArmor profile for mcp-server-restarts, as mcpsrv_restarts_t: which
+# processes still map files an update replaced (/proc/*/maps of every
+# process, with CAP_SYS_PTRACE), and their packages (rpm -qf), read only.
+
+abi <abi/3.0>,
+include <tunables/global>
+
+profile mcp-server-restarts flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/mcp-server>
+  include <abstractions/mcp-server-no-gateway-etc>
+
+  /usr/{lib,libexec}/mcp-servers/mcp-server-restarts mrix,
+
+  capability sys_ptrace,
+  ptrace (read),
+  @{PROC}/[0-9]*/{maps,status,stat,cmdline,exe,cgroup} r,
+  @{PROC}/[0-9]*/map_files/ r,
+
+  /usr/bin/rpm mrix,
+  /usr/lib/rpm/** r,
+  /usr/lib/sysimage/rpm/** rk,
+  /var/lib/rpm/** rk,
+  /boot/ r,
+  /usr/lib/modules/ r,
+
+  deny network inet,
+  deny network inet6,
+
+  include if exists <local/mcp-server-restarts>
+}

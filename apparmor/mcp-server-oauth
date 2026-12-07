@@ -1,0 +1,22 @@
+# AppArmor profile for the sign-in helper (mcp-oauth-helper), one step
+# of a principal's sign-in to a server, as mcpsrv_oauth_t: the one host of
+# the step (IPAddressAllow=), the CA certificates, its credential (the
+# client secret), no name resolution.
+
+abi <abi/3.0>,
+include <tunables/global>
+
+profile mcp-server-oauth flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/mcp-server>
+  include <abstractions/mcp-server-no-gateway-etc>
+
+  /usr/{lib,libexec}/mcp-gateway/mcp-oauth-helper mrix,
+
+  network inet stream,
+  network inet6 stream,
+
+  deny /etc/{resolv.conf,hosts,nsswitch.conf,host.conf} r,
+  /var/lib/ca-certificates/** r,
+
+  include if exists <local/mcp-server-oauth>
+}

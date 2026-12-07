@@ -1,0 +1,24 @@
+# AppArmor profile for the instances of MCP servers defined with url
+# (confinement.apparmor: mcp-server-http), as mcpsrv_http_t: the
+# connector reaches its server's addresses (IPAddressAllow=, from the
+# gateway, which also checks the ports: servers.http_ports), with the CA
+# certificates, and resolves no names.
+
+abi <abi/3.0>,
+include <tunables/global>
+
+profile mcp-server-http flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/mcp-server>
+  include <abstractions/mcp-server-no-gateway-etc>
+
+  /usr/{lib,libexec}/mcp-gateway/mcp-http-connector mrix,
+
+  network inet stream,
+  network inet6 stream,
+
+  # The gateway passes the addresses (-resolve): no name resolution.
+  deny /etc/{resolv.conf,hosts,nsswitch.conf,host.conf} r,
+  /var/lib/ca-certificates/** r,
+
+  include if exists <local/mcp-server-http>
+}

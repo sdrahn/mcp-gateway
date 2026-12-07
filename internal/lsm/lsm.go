@@ -64,3 +64,34 @@ func hasSELinuxFS(r io.Reader) bool {
 	}
 	return false
 }
+
+// appArmorProfiles lists the loaded AppArmor profiles, one per line:
+// "name (mode)".
+const appArmorProfiles = "/sys/kernel/security/apparmor/profiles"
+
+// AppArmorProfiles returns the loaded AppArmor profiles and their modes
+// (enforce, complain, …).
+func AppArmorProfiles() (map[string]string, error) {
+	f, err := os.Open(appArmorProfiles)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return parseProfiles(f), nil
+}
+
+// parseProfiles reads the lines of appArmorProfiles: a name may contain
+// spaces; the mode is the last parenthesized word.
+func parseProfiles(r io.Reader) map[string]string {
+	out := map[string]string{}
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		line := strings.TrimSpace(sc.Text())
+		i := strings.LastIndex(line, " (")
+		if i < 0 || !strings.HasSuffix(line, ")") {
+			continue
+		}
+		out[line[:i]] = line[i+2 : len(line)-1]
+	}
+	return out
+}

@@ -2,6 +2,7 @@ package supervisor
 
 import (
 	"fmt"
+	"slices"
 
 	sddbus "github.com/coreos/go-systemd/v22/dbus"
 	"github.com/godbus/dbus/v5"
@@ -74,10 +75,56 @@ func (*SELinux) Properties(b *config.Backend, label string) []sddbus.Property {
 	return nil
 }
 
-// Unconfined adds nothing to systemd's sandbox: a host without SELinux.
-// On a host that enforces AppArmor (Module ModuleAppArmor) it stands in
-// until the servers' AppArmor profiles exist (D26): until then such a
-// host runs its instances as it did before, without a module.
+// AppArmor confines each instance in its server's profile
+// (confinement.apparmor), which the package mcp-gateway-apparmor loads;
+// the gateway never loads profiles. Unlike SELinux it has no label per
+// instance: Landlock keeps a server's instances apart (LandlockNeeded).
+type AppArmor struct{}
+
+// Name implements Module.
+func (AppArmor) Name() string { return ModuleAppArmor }
+
+// Acquire reserves nothing.
+func (AppArmor) Acquire(*config.Backend) (string, error) { return "", nil }
+
+// Release frees nothing.
+func (AppArmor) Release(string) {}
+
+// Properties sets AppArmorProfile=: systemd changes to the profile when
+// it executes the instance, and fails the start if it is not loaded.
+func (AppArmor) Properties(b *config.Backend, _ string) []sddbus.Property {
+	return []sddbus.Property{unitProp("AppArmorProfile", struct {
+		IgnoreErrors bool
+		Profile      string
+	}{false, b.Confinement.AppArmor})}
+}
+
+// AppArmorReady reports whether the gateway's AppArmor profiles are
+// loaded (the package mcp-gateway-apparmor): the generic server profile
+// stands for them. Without them a host with AppArmor runs its instances
+// as before, in systemd's sandbox only.
+func AppArmorReady(loaded map[string]string) bool {
+	return loaded[config.DefaultAppArmorProfile] != ""
+}
+
+// MissingAppArmorProfiles returns, per confinement.apparmor not in
+// loaded, the servers that name it: their instances cannot start, as
+// systemd fails to change to the profile.
+func MissingAppArmorProfiles(backends map[string]*config.Backend, loaded map[string]string) map[string][]string {
+	missing := map[string][]string{}
+	for name, b := range backends {
+		if p := b.Confinement.AppArmor; loaded[p] == "" {
+			missing[p] = append(missing[p], name)
+		}
+	}
+	for _, names := range missing {
+		slices.Sort(names)
+	}
+	return missing
+}
+
+// Unconfined adds nothing to systemd's sandbox: a host without SELinux,
+// or with AppArmor but without the gateway's profiles (AppArmorReady).
 type Unconfined struct {
 	Module string
 }
@@ -110,12 +157,29 @@ func DetectModule() string { return lsm.Detect() }
 // (lsm.SELinuxEnabled).
 func SELinuxEnabled() bool { return lsm.SELinuxEnabled() }
 
-// LandlockNeeded reports whether instances confined by module need
-// Landlock to be kept apart: with AppArmor, whose profile is the
-// server's and not the instance's, Landlock gives each instance its own
-// trees, as SELinux's MCS pairs do (D26). A definition with landlock
-// then does not start on a kernel without it.
-func LandlockNeeded(module string) bool { return module == ModuleAppArmor }
+// LandlockNeeded reports whether instances confined by m need Landlock to
+// be kept apart: with AppArmor, whose profile is the server's and not the
+// instance's, Landlock gives each instance its own trees, as SELinux's
+// MCS pairs do (D26). A definition with landlock then does not start on
+// a kernel without it. A host with AppArmor but without the gateway's
+// profiles (Unconfined) runs as before.
+func LandlockNeeded(m Module) bool {
+	_, ok := m.(AppArmor)
+	return ok
+}
+
+// AppArmorConfines reports whether the supervisor, configured with
+// supervisor.selinux, confines instances with AppArmor on this host:
+// AppArmor is the module and the gateway's profiles are loaded. Then the
+// gateway needs Landlock (LandlockNeeded) and checks the ports of servers
+// defined with url itself (config.CheckURLPorts).
+func AppArmorConfines(selinux string) bool {
+	if ChooseModule(selinux, DetectModule()) != ModuleAppArmor {
+		return false
+	}
+	loaded, err := lsm.AppArmorProfiles()
+	return err == nil && AppArmorReady(loaded)
+}
 
 // ChooseModule returns the module to use for supervisor.selinux and the
 // detected module: "on" is SELinux whatever is detected, "off" rules

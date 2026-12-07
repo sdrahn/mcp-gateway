@@ -36,3 +36,16 @@ func TestDetect(t *testing.T) {
 		t.Errorf("Detect() = %q", m)
 	}
 }
+
+func TestParseProfiles(t *testing.T) {
+	got := parseProfiles(strings.NewReader("mcp-server-fs (enforce)\n/usr/bin/foo (complain)\nname with space (enforce)\njunk\n"))
+	want := map[string]string{"mcp-server-fs": "enforce", "/usr/bin/foo": "complain", "name with space": "enforce"}
+	if len(got) != len(want) {
+		t.Fatalf("%v", got)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%q: %q, want %q", k, got[k], v)
+		}
+	}
+}

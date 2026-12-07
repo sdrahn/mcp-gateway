@@ -1,0 +1,24 @@
+# AppArmor profile for MCP servers without one of their own
+# (confinement.apparmor: mcp-server-generic, the default), as
+# mcpsrv_generic_t: programs and libraries, the system's configuration,
+# no network, no system bus, no home.
+
+abi <abi/3.0>,
+include <tunables/global>
+
+profile mcp-server-generic flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/mcp-server>
+  include <abstractions/mcp-server-no-gateway-etc>
+
+  # Its program, wherever it is installed, and an interpreter's scripts.
+  /{usr/,}{bin,sbin,lib,lib64,libexec}/** mrix,
+  /usr/local/** mrix,
+  /opt/** mrix,
+  /usr/share/** r,
+
+  deny network inet,
+  deny network inet6,
+  deny /run/dbus/system_bus_socket rw,
+
+  include if exists <local/mcp-server-generic>
+}

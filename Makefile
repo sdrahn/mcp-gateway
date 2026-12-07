@@ -45,7 +45,7 @@ TESTBINARIES := bin/tests/mcpcall bin/tests/privsrv
 # packaged as mcp-gateway-profile-<name>.
 PROFILES := systemd firewalld zypp suseconnect snapper podman
 
-.PHONY: all build test vet lint fmt-check policy-check policy-test selinux check image install-container screenshots \
+.PHONY: all build test vet lint fmt-check policy-check policy-test selinux apparmor-check check image install-container screenshots \
 	install install-gateway install-tools install-selinux install-cockpit install-desktop install-fs-server install-demo install-exec-server install-restarts-server install-storage-server \
 	install-profiles build-tests install-tests clean
 
@@ -87,6 +87,11 @@ policy-check:
 
 policy-test:
 	$(OPA) test policy -v
+
+# The AppArmor profiles compile (apparmor_parser, without a kernel with
+# AppArmor; D26).
+apparmor-check:
+	apparmor/lint.sh
 
 selinux: selinux/mcp_gateway.pp $(PROFILES:%=selinux/mcp_%.pp)
 

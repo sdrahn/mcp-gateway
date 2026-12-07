@@ -1800,6 +1800,9 @@ var OAuthHelper = filepath.Join(version.LibexecDir, "mcp-gateway", "mcp-oauth-he
 
 const OAuthSELinuxType = "mcpsrv_oauth_t"
 
+// OAuthAppArmorProfile is the sign-in helper's AppArmor profile.
+const OAuthAppArmorProfile = "mcp-server-oauth"
+
 // RedirectURI is where authorization servers send principals back after
 // they signed in to a server: /oauth/callback at the origin of the
 // gateway's public MCP URL (http.audience).

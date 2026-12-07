@@ -189,6 +189,7 @@ func (m *Manager) helper(ctx context.Context, b *config.Backend, p principal.Pri
 		ProxyHeaders: b.ProxyHeaders,
 		Command:      []string{config.OAuthHelper},
 		SELinuxType:  config.OAuthSELinuxType,
+		Confinement:  config.Confinement{SELinux: config.OAuthSELinuxType, AppArmor: config.OAuthAppArmorProfile},
 		Isolation:    config.IsolationSession,
 		Network:      true,
 		RunAs:        "dynamic",

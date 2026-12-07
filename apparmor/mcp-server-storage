@@ -1,0 +1,34 @@
+# AppArmor profile for mcp-server-storage, as mcpsrv_storage_t: the disks'
+# SMART health (SCSI and NVMe passthrough on devices opened read only),
+# btrfs's error counters and scrubs, read only. Its capabilities are
+# CAP_SYS_ADMIN, CAP_SYS_RAWIO and CAP_DAC_READ_SEARCH (sandbox:), and
+# DeviceAllow= limits the devices. Unlike the SELinux domain, AppArmor
+# cannot restrict the ioctls on a device it may open.
+
+abi <abi/3.0>,
+include <tunables/global>
+
+profile mcp-server-storage flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/mcp-server>
+  include <abstractions/mcp-server-no-gateway-etc>
+
+  /usr/{lib,libexec}/mcp-servers/mcp-server-storage mrix,
+
+  capability sys_admin,
+  capability sys_rawio,
+  capability dac_read_search,
+
+  /dev/sd* r,
+  /dev/nvme* r,
+  /sys/** r,
+  @{PROC}/@{pid}/mountinfo r,
+  /var/lib/btrfs/ r,
+  /var/lib/btrfs/** r,
+  # btrfs's ioctls go to a mount point, opened as a directory.
+  /{,**/} r,
+
+  deny network inet,
+  deny network inet6,
+
+  include if exists <local/mcp-server-storage>
+}

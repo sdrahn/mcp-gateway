@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/sdrahn/mcp-gateway/internal/config"
+	"github.com/sdrahn/mcp-gateway/internal/lsm"
 )
 
 // NewLauncher returns the launcher for the configured supervisor mode.
@@ -29,9 +30,15 @@ func NewLauncher(log *slog.Logger, s config.Supervisor) (Launcher, error) {
 			module = &SELinux{MCS: mcs}
 			log.Info("supervisor mode systemd", "security_module", name, "mcs_range", s.MCSRange, "mcs_avoid", s.MCSAvoid)
 		case ModuleAppArmor:
+			loaded, err := lsm.AppArmorProfiles()
+			if err == nil && AppArmorReady(loaded) {
+				module = AppArmor{}
+				log.Info("supervisor mode systemd", "security_module", name)
+				break
+			}
 			module = Unconfined{Module: name}
-			log.Info("supervisor mode systemd", "security_module", name,
-				"note", "the servers' AppArmor profiles are not there yet (D26): instances run in systemd's sandbox only, as without a module")
+			log.Warn("supervisor mode systemd: AppArmor without the gateway's profiles; instances run in systemd's sandbox only: install mcp-gateway-apparmor",
+				"security_module", name, "err", err)
 		default:
 			module = Unconfined{Module: name}
 			log.Info("supervisor mode systemd", "security_module", name)

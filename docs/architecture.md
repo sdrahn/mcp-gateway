@@ -3477,6 +3477,7 @@ internal/
   config/
 policy/                   # default Rego bundle + tests
 selinux/                  # mcp_gateway.te / .fc / .if
+apparmor/                 # the servers' AppArmor profiles, for hosts with AppArmor (D26)
 systemd/                  # mcp-gateway.service, mcp-gateway.socket, mcp-opa.service
 packaging/                # OBS/RPM (suse/), sysusers, polkit, file server definition
 profiles/                 # server setups (mcp-gateway-profile-*)
