@@ -144,7 +144,8 @@ installing a definition to `/usr/share/mcp-gateway/servers.d/<name>.yaml`
 ```yaml
 name: git
 command: ["/usr/libexec/mcp-servers/mcp-git"]
-selinux_type: mcpsrv_git_t      # default: mcpsrv_generic_t (most restricted)
+confinement:
+  selinux: mcpsrv_git_t      # default: mcpsrv_generic_t (most restricted)
 network: true                   # default: false
 ```
 

@@ -55,6 +55,12 @@ func TestProfileDefinition(t *testing.T) {
 	if !strings.HasPrefix(string(out), "# Draft by mcp-gateway-admin profile") {
 		t.Errorf("no header:\n%s", out)
 	}
+	// The draft names the domain as confinement.selinux, never the
+	// deprecated selinux_type, so that it loads without a warning.
+	if strings.Contains(string(out), "\nselinux_type:") || !strings.Contains(string(out), "confinement:\n    selinux: mcpsrv_fwprof_t") ||
+		len(b.Warnings) != 0 {
+		t.Errorf("confinement in the draft (warnings %v):\n%s", b.Warnings, out)
+	}
 }
 
 func TestProfileUsage(t *testing.T) {

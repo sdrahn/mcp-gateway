@@ -547,8 +547,14 @@ type Backend struct {
 	// SignIn, with URL, has each principal sign in to the server with
 	// their own account there (OAuth 2.1 with PKCE; docs/architecture.md,
 	// section 5.7.3).
-	SignIn      *SignIn   `yaml:"sign_in"`
-	SELinuxType string    `yaml:"selinux_type"`
+	SignIn *SignIn `yaml:"sign_in"`
+	// Confinement names, per security module, what confines the server's
+	// instances (D26): its SELinux domain and its AppArmor profile.
+	Confinement Confinement `yaml:"confinement"`
+	// SELinuxType is the SELinux domain in force: confinement.selinux,
+	// or its default. As a key, selinux_type is deprecated since 2.2
+	// (confinement.selinux); a definition may not set both.
+	SELinuxType string    `yaml:"selinux_type,omitempty"`
 	Isolation   Isolation `yaml:"isolation"`
 	// Contexts, with isolation: session, offers modern agents contexts
 	// of their own (docs/architecture.md, decision D22): the tools
@@ -829,9 +835,31 @@ const (
 	DefaultProtectHome = "read-only"
 )
 
+// Confinement is what confines a server's instances, per security
+// module (docs/architecture.md, section 5.8; D26). A host uses the entry
+// of the module it enforces and ignores the other.
+type Confinement struct {
+	// SELinux is the domain (DefaultSELinuxType; HTTPSELinuxType with url).
+	SELinux string `yaml:"selinux,omitempty"`
+	// AppArmor is the profile (DefaultAppArmorProfile; HTTPAppArmorProfile
+	// with url).
+	AppArmor string `yaml:"apparmor,omitempty"`
+}
+
+// The AppArmor profiles of a server by default, and of one defined with
+// url (its connector), as DefaultSELinuxType and HTTPSELinuxType are the
+// SELinux domains.
+const (
+	DefaultAppArmorProfile = "mcp-server-generic"
+	HTTPAppArmorProfile    = "mcp-server-http"
+)
+
 var (
 	backendName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	selinuxType = regexp.MustCompile(`^mcpsrv_[a-z0-9_]+_t$`)
+	// apparmorProfile is what a server's profile may be called: a name,
+	// not an attachment path.
+	apparmorProfile = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 )
 
 // LoadGateway reads and validates the gateway configuration at path.
@@ -1335,6 +1363,9 @@ func LoadBackends(dirs ...string) (map[string]*Backend, error) {
 		if err != nil {
 			return nil, err
 		}
+		if b.SELinuxType != "" && b.Confinement.SELinux != "" {
+			return nil, fmt.Errorf("%s: selinux_type and confinement.selinux: set confinement.selinux only (selinux_type is deprecated)", p)
+		}
 		b.Warnings = append(warnings, b.removedProgram()...)
 		b.setDefaults()
 		if err := b.Validate(); err != nil {
@@ -1511,11 +1542,17 @@ func (b *Backend) setDefaults() {
 		// What a server lists may depend on the account.
 		b.Discovery = DiscoveryInstance
 	}
+	if b.Confinement.SELinux != "" {
+		b.SELinuxType = b.Confinement.SELinux
+	}
 	if b.URL != "" && len(b.Command) == 0 {
 		b.Command = b.connectorCommand()
 		b.Network = true
 		if b.SELinuxType == "" {
 			b.SELinuxType = HTTPSELinuxType
+		}
+		if b.Confinement.AppArmor == "" {
+			b.Confinement.AppArmor = HTTPAppArmorProfile
 		}
 		if b.RunAs == "" {
 			b.RunAs = HTTPRunAs
@@ -1523,6 +1560,10 @@ func (b *Backend) setDefaults() {
 	}
 	if b.SELinuxType == "" {
 		b.SELinuxType = DefaultSELinuxType
+	}
+	b.Confinement.SELinux = b.SELinuxType
+	if b.Confinement.AppArmor == "" {
+		b.Confinement.AppArmor = DefaultAppArmorProfile
 	}
 	if b.Isolation == "" {
 		b.Isolation = IsolationPrincipal
@@ -1592,7 +1633,10 @@ func (b *Backend) Validate() error {
 		return errors.New("command: must be non-empty and start with an absolute path (or give url)")
 	}
 	if !selinuxType.MatchString(b.SELinuxType) {
-		return fmt.Errorf("selinux_type: %q must match %s", b.SELinuxType, selinuxType)
+		return fmt.Errorf("confinement.selinux: %q must match %s", b.SELinuxType, selinuxType)
+	}
+	if !apparmorProfile.MatchString(b.Confinement.AppArmor) {
+		return fmt.Errorf("confinement.apparmor: %q must match %s", b.Confinement.AppArmor, apparmorProfile)
 	}
 	switch b.Isolation {
 	case IsolationPrincipal, IsolationSession:
@@ -1679,7 +1723,12 @@ type deprecation struct {
 }
 
 // The deprecated keys of gateway.yaml and of server definitions.
-var gatewayDeprecations, backendDeprecations []deprecation
+var (
+	gatewayDeprecations []deprecation
+	backendDeprecations = []deprecation{
+		{Key: "selinux_type", Since: "2.2", Use: "confinement.selinux (D26)"},
+	}
+)
 
 func (d deprecation) warning() string {
 	return fmt.Sprintf("%s is deprecated since %s and will be removed in the next minor release: %s", d.Key, d.Since, d.Use)

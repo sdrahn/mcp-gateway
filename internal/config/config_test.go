@@ -920,3 +920,64 @@ func TestReservedEnv(t *testing.T) {
 		t.Errorf("without it: %v", err)
 	}
 }
+
+// confinement names a server's SELinux domain and AppArmor profile (D26);
+// selinux_type still works, with a warning, but not beside
+// confinement.selinux.
+func TestLoadBackendsConfinement(t *testing.T) {
+	load := func(def string) (*Backend, error) {
+		t.Helper()
+		dir := t.TempDir()
+		writeFile(t, dir, "s.yaml", "name: s\ncommand: [/usr/bin/s]\n"+def)
+		bs, err := LoadBackends(dir)
+		if err != nil {
+			return nil, err
+		}
+		return bs["s"], nil
+	}
+	b, err := load("confinement:\n  selinux: mcpsrv_s_t\n  apparmor: mcp-server-s\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.SELinuxType != "mcpsrv_s_t" || b.Confinement != (Confinement{SELinux: "mcpsrv_s_t", AppArmor: "mcp-server-s"}) || len(b.Warnings) != 0 {
+		t.Errorf("confinement: %q %+v %v", b.SELinuxType, b.Confinement, b.Warnings)
+	}
+	// The defaults, and those of a server defined with url.
+	if b, err = load(""); err != nil || b.SELinuxType != DefaultSELinuxType ||
+		b.Confinement != (Confinement{SELinux: DefaultSELinuxType, AppArmor: DefaultAppArmorProfile}) {
+		t.Errorf("defaults: %v %+v", err, b)
+	}
+	dir := t.TempDir()
+	writeFile(t, dir, "h.yaml", "name: h\nurl: https://h.example/mcp\n")
+	bs, err := LoadBackends(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := bs["h"]; h.SELinuxType != HTTPSELinuxType || h.Confinement != (Confinement{SELinux: HTTPSELinuxType, AppArmor: HTTPAppArmorProfile}) {
+		t.Errorf("url defaults: %+v", h.Confinement)
+	}
+	// Only the AppArmor profile: the SELinux domain stays the default.
+	if b, err = load("confinement:\n  apparmor: mcp-server-s\n"); err != nil || b.SELinuxType != DefaultSELinuxType || b.Confinement.AppArmor != "mcp-server-s" {
+		t.Errorf("apparmor only: %v %+v", err, b)
+	}
+	// selinux_type: read as confinement.selinux, with the warning.
+	b, err = load("selinux_type: mcpsrv_s_t\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.SELinuxType != "mcpsrv_s_t" || b.Confinement.SELinux != "mcpsrv_s_t" || len(b.Warnings) != 1 ||
+		!strings.Contains(b.Warnings[0], "selinux_type is deprecated since 2.2") || !strings.Contains(b.Warnings[0], "confinement.selinux") {
+		t.Errorf("selinux_type: %q %+v %v", b.SELinuxType, b.Confinement, b.Warnings)
+	}
+	for def, want := range map[string]string{
+		"selinux_type: mcpsrv_s_t\nconfinement:\n  selinux: mcpsrv_s_t\n": "set confinement.selinux only",
+		"confinement:\n  selinux: s_t\n":                                  "confinement.selinux:",
+		"confinement:\n  apparmor: /usr/bin/s\n":                          "confinement.apparmor:",
+		"confinement:\n  apparmor: Mcp\n":                                 "confinement.apparmor:",
+		"confinement:\n  smack: x\n":                                      "field smack not found",
+	} {
+		if _, err := load(def); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", def, err, want)
+		}
+	}
+}

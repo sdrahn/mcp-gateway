@@ -203,7 +203,7 @@ The drafts directory then holds:
 | File | Content |
 |---|---|
 | `mcp_git.te`, `mcp_git.fc` | the module: the template and one allow rule per kind of access seen, with paths and programs as comments; already compiled to `mcp_git.pp` |
-| `git.yaml` | the definition with `selinux_type: mcpsrv_git_t` (and `network: true` if the server connected to the network), and a `landlock` of the trees it used (below) |
+| `git.yaml` | the definition with `confinement.selinux: mcpsrv_git_t` (and `network: true` if the server connected to the network), and a `landlock` of the trees it used (below) |
 | `report.txt` | the calls and their answers, the denials, and hints |
 | `calls.json` | the calls and their answers, for scripts |
 
@@ -313,7 +313,9 @@ Server names must be unique across all files.
 | `proxy_headers` | none | with `proxy`: headers sent to the proxy (map), typically `Proxy-Authorization`; `${CREDENTIAL:name}` as in `headers` |
 | `sign_in` | none | with `url`: each user signs in to the server with their own account there (`scopes`, `client_id`, `client_secret`). See [Signing in for each user](#signing-in-for-each-user) |
 | `env` | none | extra environment variables (map); `${HOME}`, `${USER}` and `${UID}` are replaced as in `command`; a variable naming `${UID}` is left out for a principal without a local account (`XDG_RUNTIME_DIR: /run/user/${UID}`); names starting with `MCP_GATEWAY_` are the gateway's and refused ("Whom an instance serves") |
-| `selinux_type` | `mcpsrv_generic_t` (`mcpsrv_http_t` with `url`) | the SELinux domain instances run in; must be `mcpsrv_<name>_t` (see [SELinux domains](#selinux-domains-for-servers)) |
+| `confinement.selinux` | `mcpsrv_generic_t` (`mcpsrv_http_t` with `url`) | the SELinux domain instances run in; must be `mcpsrv_<name>_t` (see [SELinux domains](#selinux-domains-for-servers)) |
+| `confinement.apparmor` | `mcp-server-generic` (`mcp-server-http` with `url`) | the AppArmor profile instances run in, on a host with AppArmor (not used yet: the profiles come with D26, issue #496) |
+| `selinux_type` | — | deprecated since 2.2, removed in the next minor release: the same as `confinement.selinux`, which a definition may not set beside it |
 | `isolation` | `principal` | `principal`: one instance per principal, shared by that principal's sessions. `session`: a new instance per session; agents of MCP 2026-07-28 have no session and share one instance per principal, as with `principal`, unless `contexts` gives them their own. |
 | `contexts` | `false` | with `isolation: session`: agents of MCP 2026-07-28 may open contexts, each with an instance of its own. See [Contexts](#contexts-for-agents-without-sessions) |
 | `network` | `false` | allow network access. Without it, the instance has a private network namespace and only unix sockets. |
@@ -338,7 +340,8 @@ name: fs
 command: ["/usr/libexec/mcp-servers/mcp-server-fs", "--root", "${HOME}"]
 env:
   LOG_LEVEL: info
-selinux_type: mcpsrv_fs_t
+confinement:
+  selinux: mcpsrv_fs_t
 isolation: principal
 network: false
 run_as: principal
@@ -528,7 +531,8 @@ host's network namespace, to look at, not to use:
 ```yaml
 name: netinfo
 command: ["/usr/libexec/mcp-servers/mcp-server-netinfo"]
-selinux_type: mcpsrv_netinfo_t
+confinement:
+  selinux: mcpsrv_netinfo_t
 network: false
 network_view: host
 ```
@@ -815,7 +819,8 @@ name: zypp
 command: ["/usr/bin/mcp-server-zypp"]
 run_as: root
 network: true
-selinux_type: mcpsrv_zypp_t
+confinement:
+  selinux: mcpsrv_zypp_t
 privileged: true
 ```
 
@@ -869,7 +874,8 @@ names the capability:
 name: tukit
 command: ["/usr/bin/mcp-server-tukit"]
 run_as: root
-selinux_type: mcpsrv_tukit_t
+confinement:
+  selinux: mcpsrv_tukit_t
 sandbox:
   protect_home: "yes"
   capabilities: [CAP_SYS_ADMIN]
@@ -1175,7 +1181,8 @@ of the demo server's definition, so that a copy of it in
 ```yaml
 name: fs
 command: ["/usr/libexec/mcp-servers/mcp-server-fs", "--root", "${HOME}"]
-selinux_type: mcpsrv_fs_t          # may read and write user home content
+confinement:
+  selinux: mcpsrv_fs_t          # may read and write user home content
 sandbox:
   protect_home: read-write
 ```
@@ -1437,7 +1444,7 @@ nothing beyond what the user may. For a command that needs more (another
 user's journal, files in homes), run it in a test with
 `mcp-gateway-admin profile --server exec` and load the module it
 drafts, or define a second command server with a domain of its own
-(copy `exec.yaml` under another name, with its own `selinux_type` and
+(copy `exec.yaml` under another name, with its own `confinement.selinux` and
 `--commands` directory). A command that needs root and writes the
 system (`zypper refresh`: its lock in `/run`, zypp's caches, the
 network) belongs in a systemd unit that agents start through the
@@ -1454,7 +1461,8 @@ for one that runs as a local program:
 ```yaml
 name: github
 command: ["/usr/libexec/mcp-servers/mcp-github-wrapper"]
-selinux_type: mcpsrv_github_t      # needs a module allowing HTTPS, see below
+confinement:
+  selinux: mcpsrv_github_t      # needs a module allowing HTTPS, see below
 network: true
 run_as: dynamic                    # no need for the user's account
 sandbox:
@@ -1493,7 +1501,7 @@ run_as: dynamic
 
 ## SELinux domains for servers
 
-Without `selinux_type`, instances run in `mcpsrv_generic_t`, the most
+Without `confinement.selinux`, instances run in `mcpsrv_generic_t`, the most
 restricted domain: it may use its stdio, load libraries, read `/etc`
 and the localization files, and log to syslog. That is enough for simple
 servers, not for ones that read the home directory or use the network.
@@ -1525,7 +1533,7 @@ semodule -i mcp_git.pp
 restorecon -v /usr/libexec/mcp-servers/mcp-git
 ```
 
-Then set `selinux_type: mcpsrv_git_t` in the definition.
+Then set `confinement.selinux: mcpsrv_git_t` in the definition.
 
 Notes:
 
@@ -1533,7 +1541,7 @@ Notes:
   Without its module, systemd cannot start instances, in permissive
   mode too ("Failed to change SELinux context to
   system_u:system_r:mcpsrv_git_t:s0"). The gateway warns at start of
-  every `selinux_type` the policy does not know ("selinux_type is not in
+  every `confinement.selinux` the policy does not know ("confinement.selinux is not in
   the loaded SELinux policy"), and `mcp-gateway-admin doctor` fails the check
   `SELinux type`; `semodule -l` lists the loaded modules.
 

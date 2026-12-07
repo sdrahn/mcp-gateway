@@ -58,7 +58,7 @@ func TestKubernetesLauncherConfig(t *testing.T) {
 	typed := def(Backend{Name: "typed", Command: []string{"/usr/bin/t"}, Image: "registry.example.com/t:1", SELinuxType: "mcpsrv_t_t"})
 	err = CheckDeployment(g, map[string]*Backend{"fs": noImage, "typed": typed})
 	if err == nil || !strings.Contains(err.Error(), "server fs: image: not with the Kubernetes launcher") ||
-		!strings.Contains(err.Error(), "server typed: selinux_type: not with the Kubernetes launcher unless") {
+		!strings.Contains(err.Error(), "server typed: confinement.selinux: not with the Kubernetes launcher unless") {
 		t.Errorf("kubernetes refusals: %v", err)
 	}
 	g.Supervisor.Kubernetes.AllowSELinuxType = true

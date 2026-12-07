@@ -496,9 +496,9 @@ func entersDomain(fileType, domain string) bool {
 // systemd: the system bus).
 func otherServersProgram(r Result, path, cur, exp, owner, domain string, readOnly bool) Result {
 	r.Status = Fail
-	r.Summary = fmt.Sprintf("%s is labeled %s, the program of %s, but the server's definition says selinux_type %s: systemd cannot start it there",
+	r.Summary = fmt.Sprintf("%s is labeled %s, the program of %s, but the server's definition says confinement.selinux %s: systemd cannot start it there",
 		path, cur, owner, domain)
-	r.Details = []string{fmt.Sprintf("if it is that server's program, set selinux_type: %s in the definition "+
+	r.Details = []string{fmt.Sprintf("if it is that server's program, set confinement.selinux: %s in the definition "+
 		"(compare it with the shipped definitions in /usr/share/mcp-gateway/servers.d); a relabel does not help", owner)}
 	if exp != cur {
 		keep := fmt.Sprintf("semanage fcontext -a -t %s %s", cur, path)
@@ -1113,7 +1113,7 @@ func SELinuxTypes(backends map[string]*config.Backend, valid func(string) (bool,
 		out = append(out, Result{Check: "SELinux type " + t, Status: Fail,
 			Summary: fmt.Sprintf("%s is not in the loaded policy: servers %s cannot start", t, strings.Join(missing[t], ", ")),
 			Details: []string{"install the SELinux module that defines it (semodule -l lists the loaded ones),",
-				"or remove selinux_type from the definition to use mcpsrv_generic_t"}})
+				"or remove confinement.selinux from the definition to use mcpsrv_generic_t"}})
 	}
 	return out
 }

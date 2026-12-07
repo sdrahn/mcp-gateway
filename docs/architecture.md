@@ -632,7 +632,9 @@ Approvers learn about pending approvals without watching the inbox:
   ```yaml
   name: fs
   command: ["/usr/libexec/mcp-servers/mcp-fs", "--root", "${HOME}"]
-  selinux_type: mcpsrv_fs_t
+  confinement:                  # per security module (D26)
+    selinux: mcpsrv_fs_t
+    apparmor: mcp-server-fs
   isolation: principal          # principal | session
   network: false
   run_as: principal             # principal | dynamic | <user>
@@ -658,7 +660,8 @@ name: zypp
 command: ["/usr/bin/mcp-server-zypp"]
 run_as: root
 network: true                 # downloads
-selinux_type: mcpsrv_zypp_t
+confinement:
+  selinux: mcpsrv_zypp_t
 privileged: true
 ```
 
@@ -673,7 +676,7 @@ privileged: true
   `ProtectSystem`/`ProtectHome`, `PrivateDevices`, `RestrictSUIDSGID`,
   system call filter or address family restriction; `PrivateTmp`,
   `UMask=0022`, and larger `MemoryMax`/`TasksMax`. The SELinux context is
-  `system_u:system_r:<selinux_type>:s0` **without an MCS pair**: files the
+  `system_u:system_r:<confinement.selinux>:s0` **without an MCS pair**: files the
   backend creates would otherwise carry the instance's categories, and
   services running at `s0` could not read them.
 - **SELinux.** The server process stays in its own domain
@@ -762,7 +765,8 @@ When the supervisor starts such an instance, it resolves the URL's host
 connect to HTTP ports only (`mcpsrv_http_connect_any` for any port),
 cannot resolve names and reads only the CA certificates besides what
 every server domain may. Defaults for such a definition: `network:
-true`, `selinux_type: mcpsrv_http_t`, `run_as: dynamic`. Headers may
+true`, `confinement.selinux: mcpsrv_http_t` (`confinement.apparmor:
+mcp-server-http`), `run_as: dynamic`. Headers may
 name credentials (`${CREDENTIAL:name}`), which the connector reads from
 `$CREDENTIALS_DIRECTORY`: they appear neither in the gateway nor on a
 command line.
@@ -1546,7 +1550,7 @@ the `mcp-opa` service is on a host).
   unless the Kubernetes launcher (§5.12.3, step 47; `supervisor.mode:
   kubernetes`) runs it in a pod of its own.
 - **What has no meaning here is refused, not ignored:** `run_as` other
-  than the default, `selinux_type`, `privileged`, `sandbox.*`,
+  than the default, `confinement.selinux`, `privileged`, `sandbox.*`,
   `network_view`, `landlock`, `requires` with a host path, the Unix
   socket listener and local principals, polkit, Cockpit. `mcp-gateway
   --check` names each key it refuses and why.
@@ -1614,7 +1618,7 @@ there and nothing else.
   (`dynamic`: a high uid per instance), and the instance's MCS pair goes
   into `seLinuxOptions.level` where the nodes run SELinux, so that two
   instances of one image still cannot touch each other. A domain per
-  server (`selinux_type`) needs the node's policy, which the cluster
+  server (`confinement.selinux`) needs the node's policy, which the cluster
   administrator owns: the launcher passes `seLinuxOptions.type` only
   where the definition names one and a setting allows it.
 - **As built (part 1, #380):** `supervisor.InstancePod` turns a

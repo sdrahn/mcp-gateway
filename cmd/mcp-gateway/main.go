@@ -1387,8 +1387,8 @@ func warnMissingSELinuxTypes(log *slog.Logger, backends map[string]*config.Backe
 	}
 	sort.Strings(types)
 	for _, t := range types {
-		log.Warn("selinux_type is not in the loaded SELinux policy; install its module, or instances of these servers fail to start",
-			"selinux_type", t, "servers", strings.Join(missing[t], ","))
+		log.Warn("confinement.selinux is not in the loaded SELinux policy; install its module, or instances of these servers fail to start",
+			"selinux", t, "servers", strings.Join(missing[t], ","))
 	}
 }
 

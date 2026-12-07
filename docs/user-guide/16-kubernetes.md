@@ -712,7 +712,7 @@ node_selector: {kubernetes.io/arch: amd64}
   cannot give, `privileged`, `run_as` other than the default,
   `network_view`, `landlock`, `requires`, `sandbox.*` (also
   `sandbox.capabilities`: Kubernetes gives a container that does not run
-  as root no ambient capabilities), and `selinux_type` unless
+  as root no ambient capabilities), and `confinement.selinux` unless
   `allow_selinux_type`.
 - **Lifecycle:** idle timeouts, limits per principal and restarts are
   the gateway's, as on a host. An instance whose pod does not run within

@@ -103,7 +103,7 @@ func CheckDeployment(g *Gateway, backends map[string]*Backend) error {
 			// A stdio server in a pod of its own: what a pod cannot give.
 			problems = b.PodProblems()
 			if b.SELinuxType != DefaultSELinuxType && !g.Supervisor.Kubernetes.AllowSELinuxType {
-				problems = append(problems, "selinux_type: not with the Kubernetes launcher unless supervisor.kubernetes.allow_selinux_type: the nodes' SELinux policy must have the type")
+				problems = append(problems, "confinement.selinux: not with the Kubernetes launcher unless supervisor.kubernetes.allow_selinux_type: the nodes' SELinux policy must have the type")
 			}
 		}
 		for _, p := range problems {
@@ -128,7 +128,7 @@ func (b *Backend) ContainerProblems() []string {
 		refuse("run_as", "the connector runs as the gateway's account")
 	}
 	if b.SELinuxType != HTTPSELinuxType {
-		refuse("selinux_type", "there are no SELinux domains for instances in a container")
+		refuse("confinement.selinux", "there are no SELinux domains for instances in a container")
 	}
 	if b.NetworkView != NetworkViewNone {
 		refuse("network_view", "there is no host network to show")

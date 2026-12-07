@@ -159,7 +159,8 @@ the only way to these rights.
 name: systemd
 command: ["/usr/bin/systemd-mcp"]
 run_as: mcp-sysmgmt
-selinux_type: mcpsrv_systemd_t
+confinement:
+  selinux: mcpsrv_systemd_t
 landlock:
   read: ["/var/log", "/run/log/journal", "/run/systemd", "/var/cache/man"]
 tool_notes:
@@ -175,7 +176,8 @@ tool_notes:
 name: firewalld
 command: ["/usr/bin/firewalld-mcp"]
 run_as: mcp-sysmgmt
-selinux_type: mcpsrv_firewalld_t
+confinement:
+  selinux: mcpsrv_firewalld_t
 landlock: {}
 ```
 
@@ -184,7 +186,8 @@ landlock: {}
 name: snapper
 command: ["/usr/bin/mcp-server-snapper"]
 run_as: mcp-snapper
-selinux_type: mcpsrv_snapper_t
+confinement:
+  selinux: mcpsrv_snapper_t
 ```
 
 Notes:
@@ -385,7 +388,8 @@ name: suseconnect
 command: ["/usr/bin/suseconnect-mcp"]
 run_as: root
 network: true
-selinux_type: mcpsrv_suseconnect_t
+confinement:
+  selinux: mcpsrv_suseconnect_t
 sandbox:
   state_directory: suseconnect-mcp                # /var/lib/suseconnect-mcp
   read_write_paths: ["/etc/zypp/credentials.d"]   # SCCcredentials
@@ -431,7 +435,8 @@ every call. Six tools only read and plan (`search_packages`,
 name: zypp
 command: ["/usr/bin/mcp-server-zypp"]
 run_as: mcp-sysmgmt
-selinux_type: mcpsrv_zypp_t
+confinement:
+  selinux: mcpsrv_zypp_t
 landlock:
   read: ["/var/cache/zypp", "/var/lib/zypp", "/var/log/zypp", "/run/zypp.pid"]
 ```
@@ -596,7 +601,7 @@ restorecon -v /usr/bin/systemd-mcp /usr/bin/firewalld-mcp /usr/bin/mcp-server-sn
 ```
 
 Install the modules **before** naming the domains in the definitions: an
-unknown `selinux_type` makes every start fail with
+unknown `confinement.selinux` makes every start fail with
 `status=229/SELINUX_CONTEXT`.
 
 The tools may need more than the start does (reading the journal, for
@@ -769,7 +774,8 @@ ln -s /usr/share/mcp-gateway/profiles/restarts.yaml /etc/mcp-gateway/servers.d/r
 # /usr/share/mcp-gateway/profiles/restarts.yaml
 name: restarts
 command: ["/usr/libexec/mcp-servers/mcp-server-restarts"]
-selinux_type: mcpsrv_restarts_t
+confinement:
+  selinux: mcpsrv_restarts_t
 run_as: dynamic
 network: false
 sandbox:
@@ -847,7 +853,8 @@ ln -s /usr/share/mcp-gateway/profiles/storage.yaml /etc/mcp-gateway/servers.d/st
 # /usr/share/mcp-gateway/profiles/storage.yaml
 name: storage
 command: ["/usr/libexec/mcp-servers/mcp-server-storage"]
-selinux_type: mcpsrv_storage_t
+confinement:
+  selinux: mcpsrv_storage_t
 run_as: dynamic
 network: false
 sandbox:
@@ -886,7 +893,7 @@ journalctl -u 'mcp-systemd-*' -u 'mcp-firewalld-*' -u 'mcp-snapper-*' -b
 | podman: the server is unavailable, its journal shows "podman implementation \"api\" not available" | the user's Podman socket is not there (`/run/user/UID/podman/podman.sock`), though the user's runtime directory is | as the user, `systemctl --user enable --now podman.socket`; `loginctl enable-linger` the user |
 | podman: not listed; a call answers "server podman needs /run/user/UID/podman/podman.sock, which does not exist" | the user has no runtime directory (never logged in, no lingering), as an agent's account: the server is not offered to it (`requires`) | for a user who should have it, as above; for an agent, nothing to do |
 | podman: pulls fail with "failed to stat file /run/containers/UID/auth.json: permission denied" | before 1.1.1 the instance had no `XDG_RUNTIME_DIR`, and Podman's library looked for credentials in `/run/containers`, which rootful Podman makes root's | update; or, on 1.1.0, a copy of the definition in `/etc/mcp-gateway/servers.d/podman.yaml` with `env:` `XDG_RUNTIME_DIR: /run/user/UID` (the user's uid) |
-| `status=229/SELINUX_CONTEXT` | the definition names a domain whose module is not installed | install the module, or remove `selinux_type` |
+| `status=229/SELINUX_CONTEXT` | the definition names a domain whose module is not installed | install the module, or remove `confinement.selinux` |
 | "invalid message from backend … parse error" | the server writes non-MCP output to stdout | its option for logging to stderr or a file |
 | a change runs without approval (audit: `effect: allow`) | a role of the principal allows the tool without approval (often `admin`) | check the principal's roles; only reads may match a permission without `require_approval` |
 | audit: `ask`, but nothing appears in Cockpit | the approval could not be delivered | `journalctl -u mcp-gateway.service \| grep -iE 'approval\|elicit'`; the control socket must be enabled |

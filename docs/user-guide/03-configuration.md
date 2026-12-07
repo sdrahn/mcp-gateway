@@ -202,7 +202,7 @@ container does not is refused with the reason, at start, with
   pods of their own once the Kubernetes launcher is there (roadmap step
   47);
 - in a server definition: `run_as` (other than the default),
-  `selinux_type`, `sandbox.*`, `network_view`, `landlock` and
+  `confinement`, `sandbox.*`, `network_view`, `landlock` and
   `requires`;
 - in `gateway.yaml`: `socket` and `socket_group` (no Unix socket and no
   local agents), `supervisor.mode: systemd`, `audit.kernel: "on"` and
@@ -515,7 +515,7 @@ supervisor:
 | `supervisor.kubernetes.image_pull_policy` | `IfNotPresent` | of the instances' containers: `IfNotPresent`, `Always`, `Never` |
 | `supervisor.kubernetes.start_timeout` | `2m` | how long a pod may take to run (scheduling, the image pull), between `10s` and `1h`; an image that does not pull fails at once |
 | `supervisor.kubernetes.selinux` | `off` | `on`: each instance gets an MCS level of its own from `supervisor.mcs_range`, for nodes that run SELinux |
-| `supervisor.kubernetes.allow_selinux_type` | `false` | pass a definition's `selinux_type` to its pod; the nodes' policy must have the type |
+| `supervisor.kubernetes.allow_selinux_type` | `false` | pass a definition's `confinement.selinux` to its pod; the nodes' policy must have the type |
 | `supervisor.kubernetes.api_server`, `token_file`, `ca_file` | `https://kubernetes.default.svc`, `/var/run/secrets/mcp-gateway/token/token`, `/etc/mcp-gateway/cluster-ca/ca.crt` | how the gateway reaches the Kubernetes API, as its ServiceAccount |
 
 ### Limits
@@ -720,4 +720,4 @@ mcp-gateway --check --config /tmp/gateway.yaml   # a specific file
 
 `--check` loads the configuration, all MCP server definitions and the
 role data, and reports the first problem with file and key, e.g.
-`/etc/mcp-gateway/servers.d/git.yaml: selinux_type: "git_t" must match ^mcpsrv_[a-z0-9_]+_t$`.
+`/etc/mcp-gateway/servers.d/git.yaml: confinement.selinux: "git_t" must match ^mcpsrv_[a-z0-9_]+_t$`.

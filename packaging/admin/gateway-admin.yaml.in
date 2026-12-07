@@ -13,7 +13,8 @@
 version: 1
 name: gateway-admin
 command: ["@BINDIR@/mcp-gateway-admin", "serve"]
-selinux_type: mcpsrv_admin_t
+confinement:
+  selinux: mcpsrv_admin_t
 run_as: root
 network: false
 sandbox:

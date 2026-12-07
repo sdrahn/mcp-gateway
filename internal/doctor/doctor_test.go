@@ -357,10 +357,10 @@ func TestProgramLabelsOtherServer(t *testing.T) {
 
 	rs := ProgramLabels(backends, TypedPrograms, notInstalled, expected, func(string) bool { return false })
 	if len(rs) != 1 || rs[0].Check != "program mysystemd" || rs[0].Status != Fail ||
-		!strings.Contains(rs[0].Summary, "labeled mcpsrv_systemd_exec_t, the program of mcpsrv_systemd_t, but the server's definition says selinux_type mcpsrv_generic_t") {
+		!strings.Contains(rs[0].Summary, "labeled mcpsrv_systemd_exec_t, the program of mcpsrv_systemd_t, but the server's definition says confinement.selinux mcpsrv_generic_t") {
 		t.Fatalf("other server's program: %+v", rs)
 	}
-	if len(rs[0].Details) != 1 || !strings.Contains(rs[0].Details[0], "set selinux_type: mcpsrv_systemd_t") ||
+	if len(rs[0].Details) != 1 || !strings.Contains(rs[0].Details[0], "set confinement.selinux: mcpsrv_systemd_t") ||
 		strings.Contains(rs[0].Details[0], "restorecon -v") {
 		t.Errorf("hint: %q", rs[0].Details)
 	}

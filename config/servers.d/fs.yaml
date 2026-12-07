@@ -3,7 +3,9 @@
 version: 1
 name: fs
 command: ["/usr/libexec/mcp-servers/mcp-server-fs", "--root", "${HOME}"]
-selinux_type: mcpsrv_fs_t
+confinement:
+  selinux: mcpsrv_fs_t
+  apparmor: mcp-server-fs
 isolation: principal
 network: false
 run_as: principal
