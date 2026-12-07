@@ -1,0 +1,20 @@
+# The SLE 15 SP7 host of the CI job sle15-apparmor (.github/workflows/ci.yml):
+# the base container with systemd as PID 1 and the packages of the job
+# sle15, run privileged on a runner whose kernel has AppArmor and Landlock.
+# The build context holds rpms/ (the packages) and opa (SLE 15 has no
+# package of it). apparmor-test.sh runs in it.
+FROM registry.suse.com/suse/sle15:15.7
+RUN zypper -n --gpg-auto-import-keys in --no-recommends \
+        systemd dbus-1 polkit sysuser-shadow shadow util-linux procps curl jq \
+        apparmor-parser apparmor-abstractions && \
+    zypper -n clean -a
+COPY opa /usr/bin/opa
+COPY rpms/ /tmp/rpms/
+# --nodeps: opa only, which is not a package here.
+RUN rpm -ivh --nodeps /tmp/rpms/mcp-gateway-2*.x86_64.rpm \
+        /tmp/rpms/mcp-gateway-apparmor-*.rpm /tmp/rpms/mcp-gateway-fs-server-*.rpm \
+        /tmp/rpms/mcp-gateway-exec-server-*.rpm /tmp/rpms/mcp-gateway-profile-systemd-*.rpm && \
+    rm -r /tmp/rpms
+COPY apparmor-test.sh /usr/local/bin/apparmor-test.sh
+STOPSIGNAL SIGRTMIN+3
+CMD ["/usr/lib/systemd/systemd"]

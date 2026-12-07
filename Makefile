@@ -29,6 +29,8 @@ COCKPITDIR  ?= $(DATADIR)/cockpit/mcp-gateway
 SELINUXDIR  ?= $(DATADIR)/selinux/packages/$(SELINUXTYPE)
 # mcp_gateway.if, for modules of dedicated backend domains.
 SELINUXINCDIR ?= $(DATADIR)/selinux/devel/include/services
+# AppArmor profiles (SLE 15, D26).
+APPARMORDIR ?= $(SYSCONFDIR)/apparmor.d
 DESTDIR     ?=
 
 # mcp-gateway-admin finds mcp-gateway-tools in $(LIBEXECDIR)/mcp-gateway.
@@ -46,7 +48,7 @@ TESTBINARIES := bin/tests/mcpcall bin/tests/privsrv
 PROFILES := systemd firewalld zypp suseconnect snapper podman
 
 .PHONY: all build test vet lint fmt-check policy-check policy-test selinux apparmor-check check image install-container screenshots \
-	install install-gateway install-tools install-selinux install-cockpit install-desktop install-fs-server install-demo install-exec-server install-restarts-server install-storage-server \
+	install install-gateway install-tools install-selinux install-apparmor install-cockpit install-desktop install-fs-server install-demo install-exec-server install-restarts-server install-storage-server \
 	install-profiles build-tests install-tests clean
 
 all: build
@@ -185,8 +187,17 @@ install-selinux: selinux
 	done
 	install -Dm0644 selinux/mcp_gateway.if $(DESTDIR)$(SELINUXINCDIR)/mcp_gateway.if
 
+# AppArmor profiles of the gateway, OPA and the servers, their abstractions
+# and the administrator's local/ additions shipped as a default (exec).
+install-apparmor:
+	for f in apparmor/mcp-* apparmor/abstractions/* apparmor/local/*; do \
+		install -Dm0644 $$f $(DESTDIR)$(APPARMORDIR)/$${f#apparmor/} || exit 1; \
+	done
+
 # Server setups: definition (active once installed), shipped roles, polkit
-# rule and service account where the setup has them.
+# rule, service account and further definitions to enable
+# (profiles/P/P-*.yaml) where the setup has them. PROFILES=systemd on
+# SLE 15 (the spec).
 install-profiles:
 	for p in $(PROFILES); do \
 		install -Dm0644 profiles/$$p/$$p.yaml $(DESTDIR)$(DATADIR)/mcp-gateway/servers.d/$$p.yaml && \
@@ -194,11 +205,11 @@ install-profiles:
 		{ [ ! -f profiles/$$p/polkit.rules ] || \
 		  install -Dm0644 profiles/$$p/polkit.rules $(DESTDIR)$(POLKITDIR)/60-mcp-gateway-$$p.rules; } && \
 		{ [ ! -f profiles/$$p/sysusers.conf ] || \
-		  install -Dm0644 profiles/$$p/sysusers.conf $(DESTDIR)$(SYSUSERSDIR)/mcp-gateway-profile-$$p.conf; } || exit 1; \
+		  install -Dm0644 profiles/$$p/sysusers.conf $(DESTDIR)$(SYSUSERSDIR)/mcp-gateway-profile-$$p.conf; } && \
+		for f in profiles/$$p/$$p-*.yaml; do \
+			[ ! -f $$f ] || install -Dm0644 $$f $(DESTDIR)$(DATADIR)/mcp-gateway/profiles/$${f##*/} || exit 1; \
+		done || exit 1; \
 	done
-	install -Dm0644 profiles/zypp/zypp-privileged.yaml $(DESTDIR)$(DATADIR)/mcp-gateway/profiles/zypp-privileged.yaml
-	install -Dm0644 profiles/snapper/snapper-privileged.yaml $(DESTDIR)$(DATADIR)/mcp-gateway/profiles/snapper-privileged.yaml
-	install -Dm0644 profiles/snapper/snapper-root.yaml $(DESTDIR)$(DATADIR)/mcp-gateway/profiles/snapper-root.yaml
 
 install-cockpit:
 	install -d $(DESTDIR)$(COCKPITDIR)

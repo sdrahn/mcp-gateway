@@ -3,8 +3,10 @@
 // and nothing else: not mcp-gateway.service, mcp-opa.service or
 // mcp-policy-render.service, which it must not stop.
 //
-// systemd passes the unit name as the "unit" detail for StartTransientUnit;
-// the VM tests (Leap 16, Tumbleweed) start every instance through this rule.
+// systemd passes the unit name as the "unit" detail for StartTransientUnit
+// (since 257); the VM tests (Leap 16, Tumbleweed) start every instance
+// through this rule. On SLE 15 (systemd 254) 50-mcp-gateway-sle15.rules
+// allows the start without it.
 polkit.addRule(function(action, subject) {
     if (action.id == "org.freedesktop.systemd1.manage-units" &&
         subject.user == "mcp-gateway") {

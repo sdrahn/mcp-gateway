@@ -61,7 +61,8 @@ Access must be governed. The gateway shall
 - No modification of the existing MCP servers.
 - Operable with standard Linux tooling: systemd, journald, auditd, RPM
   (packages built with OBS). Supported distributions: SLES 16 and
-  openSUSE Leap 16; openSUSE Tumbleweed is the development platform.
+  openSUSE Leap 16, SLES 15 SP7 with AppArmor (D26); openSUSE Tumbleweed
+  is the development platform.
 
 ### Non-goals (for now)
 
@@ -73,8 +74,9 @@ Access must be governed. The gateway shall
   Kubernetes (2.0, §5.12) one replica per deployment by default;
   several replicas, each principal served by one, since step 49 (after
   2.0, D24). Not across clusters.
-- SLES 15 and Leap 15, and with them AppArmor: the confinement model is
-  SELinux.
+- Leap 15 and SLES 15 before SP7. SLES 15 SP7 confines with AppArmor
+  profiles and Landlock instead of SELinux (D26), with fewer packages
+  (user guide, chapter 2).
 
 ## 3. Terminology
 

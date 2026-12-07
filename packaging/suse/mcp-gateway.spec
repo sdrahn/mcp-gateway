@@ -10,6 +10,20 @@
 %define modulename mcp_gateway
 # /usr/etc (UsrEtc) where the distribution has it, else /etc.
 %{!?_distconfdir: %global _distconfdir %{_sysconfdir}}
+# SLE 15 and Leap 15 confine with AppArmor (D26): the AppArmor profiles
+# (mcp-gateway-apparmor) instead of the SELinux modules, no Cockpit page
+# (SLE 15 has no Cockpit), no SELinux functional tests and, of the server
+# setups, systemd-mcp only. /usr/libexec as on the newer distributions:
+# the units, the server definitions and the profiles name it.
+%if 0%{?suse_version} && 0%{?suse_version} < 1600
+%define sle15 1
+%global _libexecdir %{_prefix}/libexec
+%define setups systemd
+%define install_targets install-apparmor
+%else
+%define setups systemd firewalld zypp suseconnect snapper podman
+%define install_targets install-tests install-selinux install-cockpit
+%endif
 
 Name:           mcp-gateway
 Version:        2.2.0
@@ -30,15 +44,23 @@ BuildRequires:  pkgconfig(systemd)
 # Owns /usr/share/polkit-1/rules.d, where the rules file goes (the build
 # root of SLES 16.0 has no other owner; the file list check needs one).
 BuildRequires:  polkit
+%if 0%{?sle15}
+BuildRequires:  apparmor-rpm-macros
+%else
 BuildRequires:  selinux-policy-devel
+%endif
 BuildRequires:  sysuser-tools
 BuildRequires:  systemd-rpm-macros
 Requires:       opa
 Requires:       polkit
 # mcp-policy-bundle -G creates signing keys with openssl.
 Recommends:     openssl
+%if 0%{?sle15}
+Requires:       (%{name}-apparmor if apparmor-parser)
+%else
 Requires:       (%{name}-selinux if selinux-policy-%{selinuxtype})
 Suggests:       %{name}-cockpit
+%endif
 %sysusers_requires
 %{?systemd_ordering}
 
@@ -49,7 +71,7 @@ OAuth bearer tokens): servers on the host that speak stdio, and servers
 that speak Streamable HTTP, on the host or elsewhere. Every request is decided by
 OPA policy (RBAC, argument constraints), sensitive calls can require a
 human approval, and each MCP server instance runs as a confined systemd
-transient unit in its own SELinux domain.
+transient unit in its own SELinux domain (AppArmor profile on SLE 15).
 
 %package container
 Summary:        The gateway's files for its container image
@@ -69,6 +91,23 @@ the shipped role data. Without services, accounts or dependencies, for
 an image built from the packages (zypper --installroot); on a host,
 install mcp-gateway.
 
+%if 0%{?sle15}
+%package apparmor
+Summary:        AppArmor profiles for mcp-gateway
+License:        MIT
+Group:          System/Management
+BuildArch:      noarch
+Requires:       apparmor-abstractions
+Requires:       apparmor-parser
+
+%description apparmor
+AppArmor profiles for mcp-gateway, its OPA policy engine and the MCP
+servers it starts, including the rule that MCP servers can never reach
+the gateway's or OPA's sockets. The gateway starts its servers confined
+once the profiles are loaded; restart mcp-gateway.service after
+installing this package.
+
+%else
 %package selinux
 Summary:        SELinux policy module for mcp-gateway
 License:        MIT
@@ -105,6 +144,7 @@ Requires:       cockpit-bridge
 A Cockpit page for mcp-gateway, as the logged-in user: decide on pending
 approvals and revoke grants, see MCP servers and stop their instances,
 edit role bindings and view the audit records.
+%endif
 
 %package desktop
 Summary:        Desktop notifications for mcp-gateway approvals
@@ -203,6 +243,7 @@ tools and drafts a definition and roles; profile runs a registered
 server in a permissive SELinux domain and drafts its policy module;
 review scans a server's source for what it does to the system.
 
+%if !0%{?sle15}
 %package tests
 Summary:        Functional tests of mcp-gateway, for openQA
 Group:          Development/Tools/Other
@@ -239,6 +280,7 @@ denials; the server setups too, when their packages are installed.
 runs them as root and writes TAP and JUnit results. They change the
 system for good (users, role data, configuration, SELinux modules,
 packages): install this package on test systems only.
+%endif
 
 %package profile-systemd
 Summary:        systemd-mcp behind mcp-gateway
@@ -257,6 +299,7 @@ of systemd-journal), a polkit rule letting that account manage units,
 and the roles systemd-reader and systemd-operator to bind users to.
 Changes to units need an approval.
 
+%if !0%{?sle15}
 %package profile-firewalld
 Summary:        firewalld-mcp behind mcp-gateway
 Group:          System/Management
@@ -335,6 +378,7 @@ instance as that user against the user's rootless Podman service
 (podman.socket of the user's systemd), and the roles podman-reader and
 podman-operator. Running, stopping and removing containers and pulling,
 building, pushing and removing images need an approval.
+%endif
 
 %prep
 %autosetup -p1 -a1
@@ -342,21 +386,29 @@ building, pushing and removing images need an approval.
 %build
 export GOFLAGS="-mod=vendor"
 %make_build build build-tests bin/mcp-stdio-bridge VERSION=%{version} LIBEXECDIR=%{_libexecdir}
+%if !0%{?sle15}
 make selinux
+%endif
 %sysusers_generate_pre packaging/sysusers.d/mcp-gateway.conf %{name} %{name}.conf
 %sysusers_generate_pre profiles/systemd/sysusers.conf %{name}-profile-systemd %{name}-profile-systemd.conf
+%if !0%{?sle15}
 %sysusers_generate_pre profiles/firewalld/sysusers.conf %{name}-profile-firewalld %{name}-profile-firewalld.conf
 %sysusers_generate_pre profiles/zypp/sysusers.conf %{name}-profile-zypp %{name}-profile-zypp.conf
 %sysusers_generate_pre profiles/snapper/sysusers.conf %{name}-profile-snapper %{name}-profile-snapper.conf
+%endif
 
 %install
-%make_install install install-tools install-tests install-selinux install-cockpit install-desktop install-fs-server install-exec-server install-restarts-server install-storage-server install-profiles \
-    PREFIX=%{_prefix} BINDIR=%{_bindir} SBINDIR=%{_sbindir} LIBEXECDIR=%{_libexecdir} \
+%make_install install install-tools %{install_targets} install-desktop install-fs-server install-exec-server install-restarts-server install-storage-server install-profiles \
+    PROFILES="%{setups}" PREFIX=%{_prefix} BINDIR=%{_bindir} SBINDIR=%{_sbindir} LIBEXECDIR=%{_libexecdir} \
     DATADIR=%{_datadir} SYSCONFDIR=%{_sysconfdir} DISTCONFDIR=%{_distconfdir} \
     UNITDIR=%{_unitdir} SYSUSERSDIR=%{_sysusersdir} TMPFILESDIR=%{_tmpfilesdir} \
     SELINUXDIR=%{_datadir}/selinux/packages/%{selinuxtype}
 # The stdio bridge is for the container image only (mcp-gateway-container).
 install -Dm0755 bin/mcp-stdio-bridge %{buildroot}%{_libexecdir}/mcp-gateway/mcp-stdio-bridge
+%if 0%{?sle15}
+# systemd 254 starts transient units without passing their name to polkit.
+install -Dm0644 packaging/polkit/50-mcp-gateway-sle15.rules %{buildroot}%{_datadir}/polkit-1/rules.d/50-mcp-gateway-sle15.rules
+%endif
 
 %check
 export GOFLAGS="-mod=vendor"
@@ -402,6 +454,12 @@ done
 
 %pre profile-systemd -f %{name}-profile-systemd.pre
 
+%if 0%{?sle15}
+%post apparmor
+# One line: the macro takes no continued arguments.
+%apparmor_reload %{_sysconfdir}/apparmor.d/mcp-gateway %{_sysconfdir}/apparmor.d/mcp-opa %{_sysconfdir}/apparmor.d/mcp-server-generic %{_sysconfdir}/apparmor.d/mcp-server-http %{_sysconfdir}/apparmor.d/mcp-server-oauth %{_sysconfdir}/apparmor.d/mcp-server-fs %{_sysconfdir}/apparmor.d/mcp-server-exec %{_sysconfdir}/apparmor.d/mcp-server-restarts %{_sysconfdir}/apparmor.d/mcp-server-storage %{_sysconfdir}/apparmor.d/mcp-server-systemd
+
+%else
 %pre profile-firewalld -f %{name}-profile-firewalld.pre
 
 %pre profile-zypp -f %{name}-profile-zypp.pre
@@ -423,6 +481,7 @@ fi
 
 %posttrans selinux
 %selinux_relabel_post -s %{selinuxtype}
+%endif
 
 %files
 %license LICENSE
@@ -476,6 +535,9 @@ fi
 %{_sysusersdir}/%{name}.conf
 %{_tmpfilesdir}/%{name}.conf
 %{_datadir}/polkit-1/rules.d/50-mcp-gateway.rules
+%if 0%{?sle15}
+%{_datadir}/polkit-1/rules.d/50-mcp-gateway-sle15.rules
+%endif
 %{_datadir}/polkit-1/actions/io.github.sdrahn.mcp-gateway.policy
 
 # What make install-container stages for the image (the Makefile); the
@@ -500,6 +562,16 @@ fi
 %dir %{_datadir}/mcp-gateway/rbac
 %{_datadir}/mcp-gateway/rbac/data.yaml
 
+%if 0%{?sle15}
+%files apparmor
+# Replaced on update (an administrator's change is saved as .rpmsave):
+# additions go to local/, which the profiles include.
+%config %{_sysconfdir}/apparmor.d/mcp-*
+%config %{_sysconfdir}/apparmor.d/abstractions/mcp-server
+%config %{_sysconfdir}/apparmor.d/abstractions/mcp-server-no-gateway-etc
+%config(noreplace) %{_sysconfdir}/apparmor.d/local/mcp-server-exec
+
+%else
 %files selinux
 %dir %{_datadir}/selinux/packages/%{selinuxtype}
 %{_datadir}/selinux/packages/%{selinuxtype}/%{modulename}.pp.bz2
@@ -514,6 +586,7 @@ fi
 %files cockpit
 %dir %{_datadir}/cockpit
 %{_datadir}/cockpit/mcp-gateway
+%endif
 
 %files desktop
 %{_bindir}/mcp-gateway-notify
@@ -554,6 +627,7 @@ fi
 %dir %{_libexecdir}/mcp-gateway
 %{_libexecdir}/mcp-gateway/mcp-gateway-tools
 
+%if !0%{?sle15}
 %files tests
 %dir %{_libexecdir}/mcp-gateway
 %dir %{_libexecdir}/mcp-gateway/tests
@@ -561,6 +635,7 @@ fi
 %{_libexecdir}/mcp-gateway/tests/mcpcall
 %{_libexecdir}/mcp-gateway/tests/privsrv
 %{_libexecdir}/mcp-gateway/tests/default-1.4.json
+%endif
 
 %files profile-systemd
 %{_datadir}/mcp-gateway/servers.d/systemd.yaml
@@ -568,6 +643,7 @@ fi
 %{_datadir}/polkit-1/rules.d/60-mcp-gateway-systemd.rules
 %{_sysusersdir}/%{name}-profile-systemd.conf
 
+%if !0%{?sle15}
 %files profile-firewalld
 %{_datadir}/mcp-gateway/servers.d/firewalld.yaml
 %{_datadir}/mcp-gateway/policy/mcp/profiles/firewalld
@@ -596,5 +672,6 @@ fi
 %files profile-podman
 %{_datadir}/mcp-gateway/servers.d/podman.yaml
 %{_datadir}/mcp-gateway/policy/mcp/profiles/podman
+%endif
 
 %changelog

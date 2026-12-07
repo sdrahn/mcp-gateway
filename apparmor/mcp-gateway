@@ -1,0 +1,79 @@
+# AppArmor profile for mcp-gateway, as mcpgw_t (D26): its configuration
+# read, its state, logs and sockets written, systemd and polkit (and sssd)
+# over the system bus to start and stop the instances' units, the HTTP
+# listener and what it reaches (identity providers, webhooks, mail), the
+# audit, and OPA's socket. Not the credentials it hands systemd
+# (/etc/mcp-gateway/credentials) and not the bundle's signing key: those
+# are systemd's and the administrator's, as in SELinux.
+
+abi <abi/3.0>,
+include <tunables/global>
+
+profile mcp-gateway /usr/bin/mcp-gateway flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/base>
+  include <abstractions/nameservice>
+  include <abstractions/ssl_certs>
+  include <abstractions/dbus-strict>
+
+  /usr/bin/mcp-gateway mr,
+
+  capability audit_write,
+  # The HTTP listener, and the identity provider, webhooks and mail it
+  # reaches; the kernel's audit (netlink).
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+  network netlink raw,
+  unix,
+
+  # systemd (transient units for the instances), polkit, sssd.
+  dbus bus=system,
+  /run/systemd/notify w,
+  /run/systemd/journal/socket w,
+  /run/systemd/journal/stdout rw,
+
+  # Configuration: the administrator's and the packages'.
+  /etc/mcp-gateway/ r,
+  /etc/mcp-gateway/** r,
+  deny /etc/mcp-gateway/credentials/** rwklx,
+  deny /etc/mcp-gateway/bundle/signing.pem rwklx,
+  /usr/etc/mcp-gateway/ r,
+  /usr/etc/mcp-gateway/** r,
+  /usr/share/mcp-gateway/ r,
+  /usr/share/mcp-gateway/** r,
+  /usr/share/mcp-docs/** r,
+  # Server programs it checks (the doctor in the gateway), the os-release
+  # and the branding of its pages.
+  /usr/** r,
+  /etc/os-release r,
+
+  # State, logs, sockets, the credentials it writes for systemd.
+  /var/lib/mcp-gateway/ rw,
+  /var/lib/mcp-gateway/** rwkl,
+  /var/log/mcp-gateway/ rw,
+  /var/log/mcp-gateway/** rw,
+  /run/mcp-gateway/ rw,
+  /run/mcp-gateway/** rwkl,
+  /run/mcp-opa/ r,
+  /run/mcp-opa/** r,
+
+  # Who the clients are (getent for mail recipients) and the host's
+  # security modules (internal/lsm).
+  /usr/bin/getent mrix,
+  owner @{PROC}/@{pid}/** r,
+  @{PROC}/sys/net/** r,
+  @{PROC}/{cpuinfo,meminfo,stat,loadavg,uptime,filesystems} r,
+  /sys/fs/cgroup/** r,
+  /sys/kernel/mm/transparent_hugepage/** r,
+  /sys/devices/system/cpu/** r,
+  /sys/module/apparmor/parameters/enabled r,
+  /sys/kernel/security/apparmor/profiles r,
+  /sys/kernel/security/lsm r,
+
+  # Instances in development mode (supervisor.mode: exec) run as its
+  # children, unconfined by AppArmor as they are by SELinux there.
+  /usr/{lib,libexec}/mcp-gateway/mcp-landlock Ux,
+
+  include if exists <local/mcp-gateway>
+}

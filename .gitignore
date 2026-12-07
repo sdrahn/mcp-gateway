@@ -21,3 +21,6 @@ coverage.out
 # Interface stubs the SELinux build generates for the setup modules.
 /selinux/mcp_*.if
 !/selinux/mcp_gateway.if
+# The build context of test/sle15/Containerfile (the CI job sle15-apparmor).
+/test/sle15/rpms/
+/test/sle15/opa
