@@ -1,8 +1,11 @@
 package supervisor
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"slices"
+	"strings"
 
 	sddbus "github.com/coreos/go-systemd/v22/dbus"
 	"github.com/godbus/dbus/v5"
@@ -107,6 +110,35 @@ func AppArmorReady(loaded map[string]string) bool {
 	return loaded[config.DefaultAppArmorProfile] != ""
 }
 
+// GatewayAppArmorProfile is the gateway's own profile, which its unit
+// starts it in (AppArmorProfile=).
+const GatewayAppArmorProfile = "mcp-gateway"
+
+// AppArmorProfilesLoaded reports whether the gateway's AppArmor profiles
+// are loaded (AppArmorReady). The list of loaded profiles is root's only;
+// the gateway, which runs as mcp-gateway, tells by its own label instead:
+// its unit starts it in the profile mcp-gateway where that is loaded,
+// and mcp-gateway-apparmor loads it with the servers' profiles.
+func AppArmorProfilesLoaded() (bool, error) {
+	return appArmorProfilesLoaded(lsm.AppArmorProfiles, lsm.CurrentAppArmorLabel)
+}
+
+func appArmorProfilesLoaded(list func() (map[string]string, error), self func() (string, error)) (bool, error) {
+	loaded, err := list()
+	if err == nil {
+		return AppArmorReady(loaded), nil
+	}
+	if !errors.Is(err, fs.ErrPermission) {
+		return false, err
+	}
+	label, lerr := self()
+	if lerr != nil {
+		return false, errors.Join(err, lerr)
+	}
+	name, _, _ := strings.Cut(label, " (")
+	return name == GatewayAppArmorProfile, nil
+}
+
 // MissingAppArmorProfiles returns, per confinement.apparmor not in
 // loaded, the servers that name it: their instances cannot start, as
 // systemd fails to change to the profile.
@@ -177,8 +209,8 @@ func AppArmorConfines(selinux string) bool {
 	if ChooseModule(selinux, DetectModule()) != ModuleAppArmor {
 		return false
 	}
-	loaded, err := lsm.AppArmorProfiles()
-	return err == nil && AppArmorReady(loaded)
+	ok, _ := AppArmorProfilesLoaded()
+	return ok
 }
 
 // ChooseModule returns the module to use for supervisor.selinux and the

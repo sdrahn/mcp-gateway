@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"io/fs"
 	"strings"
 	"testing"
 
@@ -92,6 +93,35 @@ func TestAppArmorModule(t *testing.T) {
 		if m := propMap(t, &Systemd{Module: mod}, b, alice(), ""); m["AppArmorProfile"] != nil {
 			t.Errorf("%s: AppArmorProfile %v", mod.Name(), m["AppArmorProfile"])
 		}
+	}
+}
+
+// Without the right to read the list of loaded profiles (the gateway as
+// mcp-gateway), the gateway's own profile tells.
+func TestAppArmorProfilesLoadedByOwnLabel(t *testing.T) {
+	denied := func() (map[string]string, error) { return nil, fs.ErrPermission }
+	label := func(l string) func() (string, error) { return func() (string, error) { return l, nil } }
+	for _, tc := range []struct {
+		list  func() (map[string]string, error)
+		label string
+		want  bool
+	}{
+		{func() (map[string]string, error) {
+			return map[string]string{config.DefaultAppArmorProfile: "enforce"}, nil
+		}, "unconfined", true},
+		{func() (map[string]string, error) { return map[string]string{}, nil }, "mcp-gateway (enforce)", false},
+		{denied, "mcp-gateway (enforce)", true},
+		{denied, "mcp-gateway (complain)", true},
+		{denied, "unconfined", false},
+		{denied, "mcp-gateway-other (enforce)", false},
+	} {
+		got, _ := appArmorProfilesLoaded(tc.list, label(tc.label))
+		if got != tc.want {
+			t.Errorf("label %q: %v, want %v", tc.label, got, tc.want)
+		}
+	}
+	if ok, err := appArmorProfilesLoaded(func() (map[string]string, error) { return nil, fs.ErrNotExist }, label("mcp-gateway (enforce)")); ok || err == nil {
+		t.Errorf("no securityfs: %v, %v", ok, err)
 	}
 }
 

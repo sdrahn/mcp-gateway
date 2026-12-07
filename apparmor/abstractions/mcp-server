@@ -34,6 +34,8 @@
   owner /tmp/** rwk,
   owner /var/tmp/** rwk,
 
-  # The gateway's state, sockets and tokens are not a server's.
-  deny /var/lib/mcp-gateway/** rwklx,
-  deny /run/mcp-gateway/** rwklx,
+  # The gateway's state, sockets and tokens are not a server's. Logged
+  # (audit): a server that reaches for them is worth knowing about, as
+  # SELinux logs its denials; a plain deny is silent.
+  audit deny /var/lib/mcp-gateway/** rwklx,
+  audit deny /run/mcp-gateway/** rwklx,

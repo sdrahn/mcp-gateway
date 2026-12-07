@@ -13,8 +13,9 @@ minor release (with a warning) and removed in the next.
   `mcp-server-generic`, `-http` (the connector of servers defined with
   `url`), `-oauth` (the sign-in helper), `-fs`, `-exec` (each command in
   a child profile of its own, in `local/mcp-server-exec`), `-restarts`,
-  `-storage` and `-systemd`, written from their SELinux domains;
-  `make apparmor-check` compiles them. On a host with AppArmor whose
+  `-storage` and `-systemd`, written from their SELinux domains, which
+  deny and log a server's access to the gateway's configuration, state
+  and sockets; `make apparmor-check` compiles them. On a host with AppArmor whose
   profiles are loaded, the gateway starts each instance in its server's
   `confinement.apparmor` (`AppArmorProfile=`), logs the servers whose
   profile is missing, and needs Landlock and checks ports as said below.
@@ -26,7 +27,9 @@ minor release (with a warning) and removed in the next.
   install-apparmor`) instead of `mcp-gateway-selinux`, no Cockpit page,
   no functional tests and, of the server setups, systemd-mcp's only. The
   units start the gateway and OPA in their profiles (`AppArmorProfile=`,
-  ignored where they are not loaded). As systemd 254 names no unit to
+  ignored where they are not loaded); the gateway, which may not read the
+  list of loaded profiles, knows them loaded by running in its own. As
+  systemd 254 names no unit to
   polkit when a transient unit starts, SLES 15 gets
   `50-mcp-gateway-sle15.rules`, which lets the gateway's account make the
   manage-units requests that name no unit. The CI builds the packages on

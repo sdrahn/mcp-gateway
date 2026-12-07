@@ -5,7 +5,6 @@ import (
 	"log/slog"
 
 	"github.com/sdrahn/mcp-gateway/internal/config"
-	"github.com/sdrahn/mcp-gateway/internal/lsm"
 )
 
 // NewLauncher returns the launcher for the configured supervisor mode.
@@ -30,8 +29,8 @@ func NewLauncher(log *slog.Logger, s config.Supervisor) (Launcher, error) {
 			module = &SELinux{MCS: mcs}
 			log.Info("supervisor mode systemd", "security_module", name, "mcs_range", s.MCSRange, "mcs_avoid", s.MCSAvoid)
 		case ModuleAppArmor:
-			loaded, err := lsm.AppArmorProfiles()
-			if err == nil && AppArmorReady(loaded) {
+			ok, err := AppArmorProfilesLoaded()
+			if ok {
 				module = AppArmor{}
 				log.Info("supervisor mode systemd", "security_module", name)
 				break

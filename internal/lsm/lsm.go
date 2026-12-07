@@ -65,8 +65,22 @@ func hasSELinuxFS(r io.Reader) bool {
 	return false
 }
 
+// CurrentAppArmorLabel returns the AppArmor label of the calling process:
+// "profile (mode)", or "unconfined". Any process may read its own.
+func CurrentAppArmorLabel() (string, error) {
+	b, err := os.ReadFile("/proc/self/attr/apparmor/current")
+	if err != nil {
+		// Kernels before 5.8 have the module's attributes in attr/ itself.
+		if b, err = os.ReadFile("/proc/self/attr/current"); err != nil {
+			return "", err
+		}
+	}
+	return strings.TrimRight(string(b), "\x00\n"), nil
+}
+
 // appArmorProfiles lists the loaded AppArmor profiles, one per line:
-// "name (mode)".
+// "name (mode)". Only root may read it (the kernel asks for root or
+// CAP_MAC_ADMIN to show the policy).
 const appArmorProfiles = "/sys/kernel/security/apparmor/profiles"
 
 // AppArmorProfiles returns the loaded AppArmor profiles and their modes
