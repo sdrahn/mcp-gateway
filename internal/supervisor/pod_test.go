@@ -40,7 +40,7 @@ func TestInstancePodTranslatesSandbox(t *testing.T) {
 				Image: "registry.example.com/tickets-mcp:1.2", Network: network,
 				Env: map[string]string{"TICKETS_URL": "https://tickets.example.com"}})
 			p := remotePrincipal()
-			props := propMap(t, &Systemd{}, b, p, "c12,c34")
+			props := propMap(t, &Systemd{Module: &SELinux{}}, b, p, "c12,c34")
 			o := podOpts
 			o.MCSLevel = "s0:c12,c34"
 			objs, err := InstancePod(b, p, "0123456789abcdef", o, nil, "bridge-secret")

@@ -243,8 +243,8 @@ func run(log *slog.Logger, configPath string, checkOnly bool, policyData string)
 		return err
 	}
 	sd, _ := launcher.(*supervisor.Systemd)
-	mcsAvoid := sd != nil && sd.SELinux && gw.Supervisor.MCSAvoid == "auto"
-	if sd != nil && sd.SELinux {
+	mcsAvoid := sd != nil && sd.ModuleName() == supervisor.ModuleSELinux && gw.Supervisor.MCSAvoid == "auto"
+	if sd != nil && sd.ModuleName() == supervisor.ModuleSELinux {
 		warnMissingSELinuxTypes(log, backends, supervisor.ContextValid)
 	}
 
@@ -498,7 +498,7 @@ func run(log *slog.Logger, configPath string, checkOnly bool, policyData string)
 			for _, name := range slices.Sorted(maps.Keys(next)) {
 				warnElevated(log, name, next[name])
 			}
-			if sd != nil && sd.SELinux {
+			if sd != nil && sd.ModuleName() == supervisor.ModuleSELinux {
 				warnMissingSELinuxTypes(log, next, supervisor.ContextValid)
 			}
 		},

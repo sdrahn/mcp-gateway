@@ -91,7 +91,7 @@ func TestMCSAllocatorAvoidsForeignPairs(t *testing.T) {
 
 func TestCollisions(t *testing.T) {
 	var stopped []string
-	s := &Systemd{MCS: NewMCSAllocator(768, 1023), stop: func(i *unitInstance) { stopped = append(stopped, i.name) }}
+	s := &Systemd{Module: &SELinux{MCS: NewMCSAllocator(768, 1023)}, stop: func(i *unitInstance) { stopped = append(stopped, i.name) }}
 	s.live = map[[2]int]*unitInstance{
 		{800, 801}: {name: "mcp-fs-a.service", mcs: "c800,c801", s: s},
 		{802, 900}: {name: "mcp-fs-b.service", mcs: "c802,c900", s: s},

@@ -9,6 +9,11 @@ minor release (with a warning) and removed in the next.
 
 ### Changed
 
+- The gateway's log line at start names the security module that
+  confines the instances (`security_module=selinux`, `apparmor` or
+  `none`) instead of `selinux=true` or `false`. A host with AppArmor runs
+  its instances in systemd's sandbox only, as before: the servers'
+  AppArmor profiles are not there yet (D26, #496).
 - `mcp-gateway-profile-systemd` recommends `mcp-server-systemd`, the
   package of the program `systemd-mcp`, instead of `systemd-mcp`; the
   user guide installs it by that name (chapters 2, 10 and 13) (#495).

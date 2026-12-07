@@ -1,7 +1,6 @@
 package supervisor
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -10,7 +9,6 @@ import (
 	"net"
 	"os"
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -34,13 +32,13 @@ const (
 
 // Systemd starts each backend instance as a transient systemd service,
 // with stdin/stdout on one end of a socketpair owned by the gateway, a
-// hardened sandbox, and, when SELinux is used, its own domain and MCS
-// category pair (docs/architecture.md, sections 5.7 and 5.8).
+// hardened sandbox, and the confinement of a security module: with
+// SELinux its own domain and MCS category pair (docs/architecture.md,
+// sections 5.7 and 5.8).
 type Systemd struct {
 	Log *slog.Logger
-	// SELinux enables SELinuxContext= on the units.
-	SELinux bool
-	MCS     *MCSAllocator
+	// Module confines the instances; nil is Unconfined.
+	Module Module
 
 	mu   sync.Mutex
 	conn *sddbus.Conn
@@ -52,31 +50,16 @@ type Systemd struct {
 	LookupIP func(ctx context.Context, network, host string) ([]net.IP, error)
 }
 
-// SELinuxEnabled reports whether SELinux is enabled on this host: whether
-// selinuxfs is mounted. It reads the mount table rather than selinuxfs
-// itself, which a confined process may not be allowed to look at.
-func SELinuxEnabled() bool {
-	f, err := os.Open("/proc/self/mountinfo")
-	if err != nil {
-		_, err := os.Stat("/sys/fs/selinux/enforce")
-		return err == nil
+// module is s.Module, Unconfined if unset.
+func (s *Systemd) module() Module {
+	if s.Module == nil {
+		return Unconfined{}
 	}
-	defer func() { _ = f.Close() }()
-	return hasSELinuxFS(f)
+	return s.Module
 }
 
-// hasSELinuxFS reports whether a mountinfo table lists a selinuxfs mount.
-func hasSELinuxFS(r io.Reader) bool {
-	sc := bufio.NewScanner(r)
-	for sc.Scan() {
-		// ... mount-point options [optional fields] - fstype source super-options
-		_, after, ok := strings.Cut(sc.Text(), " - ")
-		if ok && strings.HasPrefix(after, "selinuxfs ") {
-			return true
-		}
-	}
-	return false
-}
+// ModuleName is the name of the module that confines the instances.
+func (s *Systemd) ModuleName() string { return s.module().Name() }
 
 // errNoBus marks bus failing to connect to systemd.
 var errNoBus = errors.New("supervisor: connecting to systemd")
@@ -144,9 +127,9 @@ func (s *Systemd) dropBus(c *sddbus.Conn) {
 }
 
 // Properties returns the transient unit properties for an instance whose
-// stdio is fd. mcs is the category pair ("" without SELinux, and for
-// privileged backends).
-func (s *Systemd) Properties(b *config.Backend, p principal.Principal, fd int, mcs string) ([]sddbus.Property, error) {
+// stdio is fd. label is what the module reserved for it (SELinux: the
+// category pair; "" without one, and for privileged backends).
+func (s *Systemd) Properties(b *config.Backend, p principal.Principal, fd int, label string) ([]sddbus.Property, error) {
 	prop := func(name string, v any) sddbus.Property {
 		return sddbus.Property{Name: name, Value: dbus.MakeVariant(v)}
 	}
@@ -191,14 +174,7 @@ func (s *Systemd) Properties(b *config.Backend, p principal.Principal, fd int, m
 	default:
 		props = append(props, prop("User", b.RunAs))
 	}
-	switch {
-	case mcs != "":
-		props = append(props, prop("SELinuxContext", fmt.Sprintf("system_u:system_r:%s:s0:%s", b.SELinuxType, mcs)))
-	case b.Privileged && s.SELinux:
-		// No categories: files the backend installs must stay readable
-		// for services running at s0.
-		props = append(props, prop("SELinuxContext", fmt.Sprintf("system_u:system_r:%s:s0", b.SELinuxType)))
-	}
+	props = append(props, s.module().Properties(b, label)...)
 	creds, err := b.ParseCredentials()
 	if err != nil {
 		return nil, err
@@ -328,18 +304,15 @@ func (s *Systemd) Start(ctx context.Context, b *config.Backend, p principal.Prin
 	childFD := fds[1]
 	defer func() { _ = unix.Close(childFD) }()
 
-	var mcs string
-	if s.SELinux && !b.Privileged {
-		if mcs, err = s.MCS.Allocate(); err != nil {
-			_ = gwFile.Close()
-			return nil, err
-		}
+	mod := s.module()
+	mcs, err := mod.Acquire(b)
+	if err != nil {
+		_ = gwFile.Close()
+		return nil, err
 	}
 	fail := func(err error) (Instance, error) {
 		_ = gwFile.Close()
-		if mcs != "" {
-			s.MCS.Release(mcs)
-		}
+		mod.Release(mcs)
 		return nil, err
 	}
 
@@ -473,7 +446,7 @@ func (i *unitInstance) Close() error {
 				delete(i.s.live, pair)
 			}
 			i.s.mu.Unlock()
-			i.s.MCS.Release(i.mcs)
+			i.s.module().Release(i.mcs)
 		}
 	})
 	return err

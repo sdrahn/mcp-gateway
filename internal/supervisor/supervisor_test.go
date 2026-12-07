@@ -201,7 +201,7 @@ func TestSystemdReadDevices(t *testing.T) {
 }
 
 func TestSystemdProperties(t *testing.T) {
-	s := &Systemd{}
+	s := &Systemd{Module: &SELinux{}}
 	b := &config.Backend{Name: "fs", Command: []string{"/usr/bin/fs"}, SELinuxType: "mcpsrv_fs_t",
 		RunAs: "principal", Sandbox: config.Sandbox{ProtectHome: "read-write"}}
 	m := propMap(t, s, b, alice(), "c3,c7")
@@ -268,7 +268,7 @@ func TestSystemdProperties(t *testing.T) {
 }
 
 func TestSystemdPropertiesPrivileged(t *testing.T) {
-	s := &Systemd{SELinux: true}
+	s := &Systemd{Module: &SELinux{}}
 	b := &config.Backend{Name: "zypp", Command: []string{"/usr/bin/mcp-server-zypp"}, SELinuxType: "mcpsrv_zypp_t",
 		RunAs: "root", Network: true, Privileged: true, Sandbox: config.Sandbox{ProtectHome: "read-only"}}
 	m := propMap(t, s, b, alice(), "")
@@ -284,16 +284,18 @@ func TestSystemdPropertiesPrivileged(t *testing.T) {
 			t.Errorf("unexpected %s on a privileged instance", k)
 		}
 	}
-	s.SELinux = false
-	if m = propMap(t, s, b, alice(), ""); m["SELinuxContext"] != nil {
-		t.Errorf("SELinuxContext without SELinux: %v", m["SELinuxContext"])
+	for _, mod := range []Module{nil, Unconfined{}, Unconfined{Module: ModuleAppArmor}} {
+		s.Module = mod
+		if m = propMap(t, s, b, alice(), ""); m["SELinuxContext"] != nil {
+			t.Errorf("SELinuxContext with module %v: %v", mod, m["SELinuxContext"])
+		}
 	}
 }
 
 // A server with capabilities keeps exactly those, in the bounding and
 // the ambient set, and the rest of the sandbox.
 func TestSystemdPropertiesCapabilities(t *testing.T) {
-	s := &Systemd{SELinux: true}
+	s := &Systemd{Module: &SELinux{}}
 	b := &config.Backend{Name: "tukit", Command: []string{"/usr/bin/mcp-server-tukit"}, SELinuxType: "mcpsrv_tukit_t",
 		RunAs: "root", Sandbox: config.Sandbox{ProtectHome: "yes", Capabilities: []string{"CAP_SYS_ADMIN"}}}
 	m := propMap(t, s, b, alice(), "c3,c7")
