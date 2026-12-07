@@ -202,7 +202,7 @@ container does not is refused with the reason, at start, with
   pods of their own once the Kubernetes launcher is there (roadmap step
   47);
 - in a server definition: `run_as` (other than the default),
-  `selinux_type`, `sandbox.*`, `network_view`, `landlock` and
+  `confinement`, `sandbox.*`, `network_view`, `landlock` and
   `requires`;
 - in `gateway.yaml`: `socket` and `socket_group` (no Unix socket and no
   local agents), `supervisor.mode: systemd`, `audit.kernel: "on"` and
@@ -515,7 +515,7 @@ supervisor:
 | `supervisor.kubernetes.image_pull_policy` | `IfNotPresent` | of the instances' containers: `IfNotPresent`, `Always`, `Never` |
 | `supervisor.kubernetes.start_timeout` | `2m` | how long a pod may take to run (scheduling, the image pull), between `10s` and `1h`; an image that does not pull fails at once |
 | `supervisor.kubernetes.selinux` | `off` | `on`: each instance gets an MCS level of its own from `supervisor.mcs_range`, for nodes that run SELinux |
-| `supervisor.kubernetes.allow_selinux_type` | `false` | pass a definition's `selinux_type` to its pod; the nodes' policy must have the type |
+| `supervisor.kubernetes.allow_selinux_type` | `false` | pass a definition's `confinement.selinux` to its pod; the nodes' policy must have the type |
 | `supervisor.kubernetes.api_server`, `token_file`, `ca_file` | `https://kubernetes.default.svc`, `/var/run/secrets/mcp-gateway/token/token`, `/etc/mcp-gateway/cluster-ca/ca.crt` | how the gateway reaches the Kubernetes API, as its ServiceAccount |
 
 ### Limits
@@ -711,6 +711,31 @@ listener above, reachable from the users' browsers.
 |---|---|---|
 | `sign_in.timeout` | `10m` | how long a sign-in may take, from the link to the callback; the call that started it waits as long |
 
+### Ports of servers that speak HTTP
+
+```yaml
+servers:
+  http_ports: []
+```
+
+Where SELinux confines the connector of a server defined with `url`
+and the sign-in helper, its policy decides which ports they reach:
+HTTP ports, and proxy ports for a `proxy` (any port with the boolean
+`mcpsrv_http_connect_any`). On a host with AppArmor, whose profiles name
+no ports, the gateway checks them itself (`mcp-gateway --check`, at the
+start and at every reload): a `url` on a port other than 80 or 443, or a
+`proxy` on a port other than those or a proxy port (3128, 3401, 4827,
+8080, 8118, 8123, 10001 to 10010), is refused, and so is a sign-in step
+to such a port.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `servers.http_ports` | `[]` | more ports servers defined with `url`, the hosts of their sign-ins and their proxies may use on a host with AppArmor, e.g. `[8443]`; ignored, with a warning, on a host with SELinux, where its policy decides; takes effect at the next start |
+
+Only `gateway.yaml` allows ports: a server's definition cannot. A
+package that ships a definition for a server on another port says which
+port to add.
+
 ## Validating
 
 ```bash
@@ -720,4 +745,4 @@ mcp-gateway --check --config /tmp/gateway.yaml   # a specific file
 
 `--check` loads the configuration, all MCP server definitions and the
 role data, and reports the first problem with file and key, e.g.
-`/etc/mcp-gateway/servers.d/git.yaml: selinux_type: "git_t" must match ^mcpsrv_[a-z0-9_]+_t$`.
+`/etc/mcp-gateway/servers.d/git.yaml: confinement.selinux: "git_t" must match ^mcpsrv_[a-z0-9_]+_t$`.

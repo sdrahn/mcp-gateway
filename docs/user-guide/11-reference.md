@@ -660,8 +660,8 @@ record `mcp-console-action`. Not signed in: `401`.
 | `… /console/api/v1/<route>` | the control API's `/v1/<route>`, above |
 
 **Approval** fields: `id`, `channel`, `principal` (as policy sees it:
-`sub`, `iss`, `uid`, `groups`, `home`, `transport`, `selinux`,
-`client`, `session_id`, `cert`), `action`, `server`, `name`, `args`,
+`sub`, `iss`, `uid`, `groups`, `home`, `transport`, `security_label`,
+`selinux`, `client`, `session_id`, `cert`), `action`, `server`, `name`, `args`,
 `prompt`, `scopes`, `created`, `expires`, `waiting`, `over_rate` (the
 rate of the obligation `approval_over_rate` whose being reached asked for
 it, chapter 6), and `proposal` if

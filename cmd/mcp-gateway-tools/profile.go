@@ -318,7 +318,10 @@ func exercise(ctx context.Context, l supervisor.Launcher, b *config.Backend, giv
 // what the run suggests (network, landlock).
 func definition(orig *config.Backend, d profile.Domain, hints []string, rules *landlock.Rules) ([]byte, error) {
 	b := *orig
-	b.SELinuxType = d.Type
+	// confinement.selinux, not the deprecated selinux_type: the draft
+	// names only the domain profiled.
+	b.SELinuxType = ""
+	b.Confinement = config.Confinement{SELinux: d.Type}
 	if rules != nil {
 		b.Landlock = rules
 	}
@@ -331,7 +334,7 @@ func definition(orig *config.Backend, d profile.Domain, hints []string, rules *l
 	if err != nil {
 		return nil, err
 	}
-	head := fmt.Sprintf("# Draft by mcp-gateway-admin profile: the definition of %s with selinux_type %s\n"+
+	head := fmt.Sprintf("# Draft by mcp-gateway-admin profile: the definition of %s with confinement.selinux %s\n"+
 		"# (and network: true if the run connected to the network), and a landlock of the\n"+
 		"# trees its processes had open during the run beyond the base (files opened only\n"+
 		"# between two samples are missed: widen it where the server needs more). Compare\n"+

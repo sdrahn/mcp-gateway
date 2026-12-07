@@ -33,7 +33,7 @@ func alice() principal.Principal {
 func TestCommandLandlock(t *testing.T) {
 	b := &config.Backend{Name: "fs", Command: []string{"/usr/bin/fs", "--root", "${HOME}"},
 		Landlock: &landlock.Rules{Write: []string{"${HOME}"}, Read: []string{"/srv/${USER}"}, TCPConnect: []int{}}}
-	got := command(b, alice())
+	got := command(b, alice(), false)
 	if len(got) != 7 || got[0] != config.LandlockLauncher || got[1] != "-rules" || got[3] != "--" ||
 		!slices.Equal(got[4:], []string{"/usr/bin/fs", "--root", "/home/alice"}) {
 		t.Fatalf("command = %q", got)
@@ -45,8 +45,19 @@ func TestCommandLandlock(t *testing.T) {
 	if !slices.Equal(r.Write, []string{"/home/alice"}) || !slices.Equal(r.Read, []string{"/srv/alice"}) || r.TCPConnect == nil {
 		t.Errorf("rules %s", got[2])
 	}
+	if r.Present {
+		t.Error("present without the module that needs it")
+	}
+	// With AppArmor the rules refuse a kernel without Landlock (D26).
+	var pr landlock.Rules
+	if err := json.Unmarshal([]byte(command(b, alice(), LandlockNeeded(AppArmor{}))[2]), &pr); err != nil || !pr.Present {
+		t.Errorf("present: %+v %v", pr, err)
+	}
+	if LandlockNeeded(&SELinux{}) || LandlockNeeded(Unconfined{}) || LandlockNeeded(Unconfined{Module: ModuleAppArmor}) {
+		t.Error("Landlock needed without AppArmor's profiles")
+	}
 	var d landlock.Rules
-	_ = json.Unmarshal([]byte(command(b, principal.Discovery)[2]), &d)
+	_ = json.Unmarshal([]byte(command(b, principal.Discovery, false)[2]), &d)
 	if len(d.Write) != 0 || !slices.Contains(d.Read, "/") {
 		t.Errorf("discovery rules %+v", d)
 	}
@@ -66,7 +77,7 @@ func TestCommandAndEnvironment(t *testing.T) {
 		Command: []string{"/usr/bin/fs", "--root", "${HOME}", "--keep", "${OTHER}"},
 		Env:     map[string]string{"FOO": "${USER}-x"},
 	}
-	got := command(b, alice())
+	got := command(b, alice(), false)
 	want := []string{"/usr/bin/fs", "--root", "/home/alice", "--keep", "${OTHER}"}
 	if !slices.Equal(got, want) {
 		t.Errorf("command = %q", got)
@@ -201,7 +212,7 @@ func TestSystemdReadDevices(t *testing.T) {
 }
 
 func TestSystemdProperties(t *testing.T) {
-	s := &Systemd{}
+	s := &Systemd{Module: &SELinux{}}
 	b := &config.Backend{Name: "fs", Command: []string{"/usr/bin/fs"}, SELinuxType: "mcpsrv_fs_t",
 		RunAs: "principal", Sandbox: config.Sandbox{ProtectHome: "read-write"}}
 	m := propMap(t, s, b, alice(), "c3,c7")
@@ -268,7 +279,7 @@ func TestSystemdProperties(t *testing.T) {
 }
 
 func TestSystemdPropertiesPrivileged(t *testing.T) {
-	s := &Systemd{SELinux: true}
+	s := &Systemd{Module: &SELinux{}}
 	b := &config.Backend{Name: "zypp", Command: []string{"/usr/bin/mcp-server-zypp"}, SELinuxType: "mcpsrv_zypp_t",
 		RunAs: "root", Network: true, Privileged: true, Sandbox: config.Sandbox{ProtectHome: "read-only"}}
 	m := propMap(t, s, b, alice(), "")
@@ -284,16 +295,18 @@ func TestSystemdPropertiesPrivileged(t *testing.T) {
 			t.Errorf("unexpected %s on a privileged instance", k)
 		}
 	}
-	s.SELinux = false
-	if m = propMap(t, s, b, alice(), ""); m["SELinuxContext"] != nil {
-		t.Errorf("SELinuxContext without SELinux: %v", m["SELinuxContext"])
+	for _, mod := range []Module{nil, Unconfined{}, Unconfined{Module: ModuleAppArmor}} {
+		s.Module = mod
+		if m = propMap(t, s, b, alice(), ""); m["SELinuxContext"] != nil {
+			t.Errorf("SELinuxContext with module %v: %v", mod, m["SELinuxContext"])
+		}
 	}
 }
 
 // A server with capabilities keeps exactly those, in the bounding and
 // the ambient set, and the rest of the sandbox.
 func TestSystemdPropertiesCapabilities(t *testing.T) {
-	s := &Systemd{SELinux: true}
+	s := &Systemd{Module: &SELinux{}}
 	b := &config.Backend{Name: "tukit", Command: []string{"/usr/bin/mcp-server-tukit"}, SELinuxType: "mcpsrv_tukit_t",
 		RunAs: "root", Sandbox: config.Sandbox{ProtectHome: "yes", Capabilities: []string{"CAP_SYS_ADMIN"}}}
 	m := propMap(t, s, b, alice(), "c3,c7")
@@ -391,21 +404,6 @@ func TestExecOutputBeforeExit(t *testing.T) {
 		if !strings.HasSuffix(string(out), "\n20000\n") {
 			t.Fatalf("output truncated to %d bytes", len(out))
 		}
-	}
-}
-
-func TestHasSELinuxFS(t *testing.T) {
-	with := `22 26 0:21 / /sys rw,nosuid,nodev,noexec,relatime shared:2 - sysfs sysfs rw
-24 22 0:22 / /sys/fs/selinux rw,nosuid,noexec,relatime shared:3 - selinuxfs selinuxfs rw
-`
-	without := `22 26 0:21 / /sys rw,nosuid,nodev,noexec,relatime shared:2 - sysfs sysfs rw
-30 22 0:26 / /sys/kernel/security rw,nosuid,nodev,noexec,relatime shared:7 - securityfs securityfs rw
-`
-	if !hasSELinuxFS(strings.NewReader(with)) {
-		t.Error("selinuxfs mount not found")
-	}
-	if hasSELinuxFS(strings.NewReader(without)) {
-		t.Error("selinuxfs found where there is none")
 	}
 }
 

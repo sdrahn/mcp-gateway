@@ -35,7 +35,7 @@ func main() {
 func run(args []string, stdout, stderr io.Writer, execve func(string, []string, []string) error) int {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	rules := fs.String("rules", "{}", `the rules as JSON: {"read": [...], "write": [...], "exec": [...], "tcp_connect": [...], "tcp_bind": [...], "required": false}`)
+	rules := fs.String("rules", "{}", `the rules as JSON: {"read": [...], "write": [...], "exec": [...], "tcp_connect": [...], "tcp_bind": [...], "required": false, "present": false}`)
 	showVersion := fs.Bool("version", false, "print the version and the kernel's Landlock ABI, and exit")
 	fs.Usage = func() {
 		_, _ = fmt.Fprintf(stderr, "usage: %s [-rules JSON] [--] PROGRAM [ARG...]\n\nRestricts itself with Landlock, then executes PROGRAM.\n\n", name)

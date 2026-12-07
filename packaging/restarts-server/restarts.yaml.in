@@ -12,7 +12,9 @@
 version: 1
 name: restarts
 command: ["@LIBEXECDIR@/mcp-servers/mcp-server-restarts"]
-selinux_type: mcpsrv_restarts_t
+confinement:
+  selinux: mcpsrv_restarts_t
+  apparmor: mcp-server-restarts
 # A throwaway account: the capability is all it needs, not root.
 run_as: dynamic
 network: false

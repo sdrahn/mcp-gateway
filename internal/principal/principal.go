@@ -59,8 +59,12 @@ type Principal struct {
 	// it has resolved them, otherwise policy resolves them itself.
 	Roles     []string  `json:"roles,omitempty"`
 	Transport Transport `json:"transport"`
-	// SELinux is the client's security context (from SO_PEERSEC), empty for
-	// remote clients.
+	// SecurityLabel is the label a local client's socket carries
+	// (SO_PEERSEC), with the security module it is of (D26); nil for
+	// remote clients and clients without a label.
+	SecurityLabel *SecurityLabel `json:"security_label,omitempty"`
+	// SELinux is the client's SELinux context: SecurityLabel's label on a
+	// host that enforces SELinux, empty elsewhere and for remote clients.
 	SELinux   string `json:"selinux,omitempty"`
 	Client    Client `json:"client"`
 	SessionID string `json:"session_id,omitempty"`
@@ -75,6 +79,16 @@ type Principal struct {
 	// in, whose own instance serves it; empty for others. Not part of
 	// the policy input.
 	Context string `json:"-"`
+}
+
+// SecurityLabel is a local client's label and the security module it is
+// of: "selinux" (a context such as
+// staff_u:staff_r:staff_t:s0-s0:c0.c1023), "apparmor" (a profile and its
+// mode, such as "/usr/bin/foo (enforce)", or "unconfined") or "none" (a
+// label of another module).
+type SecurityLabel struct {
+	Module string `json:"module"`
+	Label  string `json:"label"`
 }
 
 // Cert describes a verified TLS client certificate.

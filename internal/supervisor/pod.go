@@ -127,7 +127,7 @@ func InstancePod(b *config.Backend, p principal.Principal, id string, o PodOptio
 	if len(creds) > 0 {
 		env = append(env, kube.EnvVar{Name: "CREDENTIALS_DIRECTORY", Value: credentialsDir})
 	}
-	argv := command(b, p)
+	argv := command(b, p, false)
 	args := append([]string{"-listen", ":" + strconv.Itoa(BridgePort), "-token-file", bridgeSecretDir + "/token", "--"}, argv...)
 
 	resources := &kube.ResourceRequirements{Limits: map[string]string{

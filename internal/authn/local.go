@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os/user"
 	"strconv"
+	"sync"
 
+	"github.com/sdrahn/mcp-gateway/internal/lsm"
 	"github.com/sdrahn/mcp-gateway/internal/principal"
 	"github.com/sdrahn/mcp-gateway/internal/transport"
 )
@@ -31,16 +33,27 @@ func Local(peer transport.PeerCred) (principal.Principal, error) {
 			groups = append(groups, g.Name)
 		}
 	}
-	return principal.Principal{
+	p := principal.Principal{
 		Sub:       u.Username,
 		UID:       &uid,
 		Groups:    groups,
 		Home:      u.HomeDir,
 		Transport: principal.TransportUnix,
-		SELinux:   peer.Label,
 		SessionID: NewSessionID(),
-	}, nil
+	}
+	if peer.Label != "" {
+		module := hostModule()
+		p.SecurityLabel = &principal.SecurityLabel{Module: module, Label: peer.Label}
+		if module == lsm.SELinux {
+			p.SELinux = peer.Label
+		}
+	}
+	return p, nil
 }
+
+// hostModule is the security module the host enforces, whose label a
+// client's socket carries (tests replace it).
+var hostModule = sync.OnceValue(lsm.Detect)
 
 // NewSessionID returns a random 16-hex-digit session id. It is also used in
 // unit names, so it only contains [0-9a-f].

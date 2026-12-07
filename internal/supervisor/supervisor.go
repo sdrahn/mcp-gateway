@@ -92,8 +92,10 @@ func expandVars(s string, p principal.Principal) string {
 }
 
 // command returns the backend's command line for p: through
-// mcp-landlock with the definition's rules, if it has landlock.
-func command(b *config.Backend, p principal.Principal) []string {
+// mcp-landlock with the definition's rules, if it has landlock. With
+// present, the rules refuse a kernel without Landlock (landlock.Rules'
+// Present).
+func command(b *config.Backend, p principal.Principal, present bool) []string {
 	out := make([]string, len(b.Command))
 	for i, a := range b.Command {
 		out[i] = expandVars(a, p)
@@ -101,7 +103,9 @@ func command(b *config.Backend, p principal.Principal) []string {
 	if b.Landlock == nil {
 		return out
 	}
-	rules, _ := json.Marshal(landlockRules(*b.Landlock, p))
+	r := landlockRules(*b.Landlock, p)
+	r.Present = present
+	rules, _ := json.Marshal(r)
 	return append([]string{config.LandlockLauncher, "-rules", string(rules), "--"}, out...)
 }
 

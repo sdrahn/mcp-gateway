@@ -95,6 +95,11 @@ type Manager struct {
 	// server (the router tells their sessions, and stops their instances
 	// on sign-out).
 	OnChange func(k Key, server string, signedIn bool)
+	// PortAllowed, if set, decides which ports a sign-in step may reach
+	// (config.Gateway.HTTPPortAllowed): on a host where the gateway
+	// checks them (AppArmor, D26). nil: any, as SELinux's policy bounds
+	// them.
+	PortAllowed func(port int) bool
 	// Now returns the time (tests).
 	Now func() time.Time
 
@@ -169,6 +174,11 @@ func (m *Manager) helper(ctx context.Context, b *config.Backend, p principal.Pri
 	if err := oauth.CheckURL(target); err != nil {
 		return oauth.Response{}, err
 	}
+	if m.PortAllowed != nil {
+		if port, err := config.URLPort(target); err != nil || !m.PortAllowed(port) {
+			return oauth.Response{}, fmt.Errorf("sign-in: %s: the port is not allowed on this host: the server's sign-in uses 80 or 443, or the administrator adds it to servers.http_ports in gateway.yaml", target)
+		}
+	}
 	req.URL = target
 	hb := &config.Backend{
 		Version: config.Version,
@@ -179,6 +189,7 @@ func (m *Manager) helper(ctx context.Context, b *config.Backend, p principal.Pri
 		ProxyHeaders: b.ProxyHeaders,
 		Command:      []string{config.OAuthHelper},
 		SELinuxType:  config.OAuthSELinuxType,
+		Confinement:  config.Confinement{SELinux: config.OAuthSELinuxType, AppArmor: config.OAuthAppArmorProfile},
 		Isolation:    config.IsolationSession,
 		Network:      true,
 		RunAs:        "dynamic",

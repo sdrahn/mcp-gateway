@@ -217,7 +217,8 @@ command: ` + string(cmd) + `
 # Its SELinux domain: the default mcpsrv_generic_t has no system bus and
 # no network. A server that needs more gets its own domain from a module
 # with mcp_gateway_backend_template(` + strings.ReplaceAll(server, "-", "_") + `) (user guide, chapter 13).
-# selinux_type: mcpsrv_` + strings.ReplaceAll(server, "-", "_") + `_t
+# confinement:
+#   selinux: mcpsrv_` + strings.ReplaceAll(server, "-", "_") + `_t
 # network: true      # if it talks to the network
 # discovery: instance   # if its lists depend on the user
 `)

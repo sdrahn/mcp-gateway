@@ -40,7 +40,7 @@ func TestInstancePodTranslatesSandbox(t *testing.T) {
 				Image: "registry.example.com/tickets-mcp:1.2", Network: network,
 				Env: map[string]string{"TICKETS_URL": "https://tickets.example.com"}})
 			p := remotePrincipal()
-			props := propMap(t, &Systemd{}, b, p, "c12,c34")
+			props := propMap(t, &Systemd{Module: &SELinux{}}, b, p, "c12,c34")
 			o := podOpts
 			o.MCSLevel = "s0:c12,c34"
 			objs, err := InstancePod(b, p, "0123456789abcdef", o, nil, "bridge-secret")
@@ -97,7 +97,7 @@ func TestInstancePodTranslatesSandbox(t *testing.T) {
 			}
 			// ExecStart= → the bridge, then the same command line
 			dash := slices.Index(c.Args, "--")
-			if c.Command[0] != bridgeDir+"/mcp-stdio-bridge" || dash < 0 || !slices.Equal(c.Args[dash+1:], command(b, p)) ||
+			if c.Command[0] != bridgeDir+"/mcp-stdio-bridge" || dash < 0 || !slices.Equal(c.Args[dash+1:], command(b, p, false)) ||
 				!strings.Contains(fmt.Sprint(props["ExecStart"]), "/usr/bin/tickets-mcp") {
 				t.Errorf("command %q %q", c.Command, c.Args)
 			}

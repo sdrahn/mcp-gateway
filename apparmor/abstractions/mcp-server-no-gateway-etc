@@ -1,0 +1,7 @@
+# The gateway's configuration (gateway.yaml, its drop-ins, the server
+# definitions, the role data, secrets an administrator keeps there) is not
+# a server's, as mcpgw_etc_t is not a server domain's.
+
+# Logged (audit), like the gateway's state and sockets.
+
+  audit deny /etc/mcp-gateway/** rwklx,

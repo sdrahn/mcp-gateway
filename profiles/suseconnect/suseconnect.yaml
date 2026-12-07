@@ -8,7 +8,8 @@ name: suseconnect
 command: ["/usr/bin/suseconnect-mcp"]
 run_as: root
 network: true
-selinux_type: mcpsrv_suseconnect_t
+confinement:
+  selinux: mcpsrv_suseconnect_t
 # No landlock: registering activates products, which installs their
 # release packages.
 sandbox:

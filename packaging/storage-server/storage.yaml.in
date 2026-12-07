@@ -14,7 +14,9 @@
 version: 1
 name: storage
 command: ["@LIBEXECDIR@/mcp-servers/mcp-server-storage"]
-selinux_type: mcpsrv_storage_t
+confinement:
+  selinux: mcpsrv_storage_t
+  apparmor: mcp-server-storage
 # A throwaway account: the capabilities are all it needs, not root.
 run_as: dynamic
 network: false

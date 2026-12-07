@@ -86,12 +86,12 @@ func TestCheckDeployment(t *testing.T) {
 		want []string
 	}{
 		{Backend{URL: "https://x/", RunAs: "principal"}, []string{"run_as:"}},
-		{Backend{URL: "https://x/", SELinuxType: "mcp_backend_t"}, []string{"selinux_type:"}},
+		{Backend{URL: "https://x/", SELinuxType: "mcp_backend_t"}, []string{"confinement.selinux:"}},
 		{Backend{URL: "https://x/", Requires: []string{"/run/x"}}, []string{"requires:"}},
 		{Backend{URL: "https://x/", Landlock: &landlock.Rules{Read: []string{"/usr"}}}, []string{"landlock:"}},
 		{Backend{URL: "https://x/", Sandbox: Sandbox{ProtectHome: "yes", StateDirectory: "x"}},
 			[]string{"sandbox.protect_home, sandbox.state_directory:"}},
-		{Backend{URL: "https://x/", RunAs: "principal", SELinuxType: "mcp_backend_t"}, []string{"run_as:", "selinux_type:"}},
+		{Backend{URL: "https://x/", RunAs: "principal", SELinuxType: "mcp_backend_t"}, []string{"run_as:", "confinement.selinux:"}},
 	} {
 		c.b.Name = "x"
 		c.b.setDefaults()

@@ -1,0 +1,24 @@
+# AppArmor profile for the command server (mcp-server-exec), as
+# mcpsrv_exec_t. Each command the administrator allows in
+# /etc/mcp-gateway/exec.d runs in a child profile of its own, defined in
+# local/mcp-server-exec beside it (D26): a command without one is not
+# executed.
+
+abi <abi/3.0>,
+include <tunables/global>
+
+profile mcp-server-exec flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/mcp-server>
+
+  /usr/{lib,libexec}/mcp-servers/mcp-server-exec mrix,
+
+  # Its commands, and nothing else of the gateway's configuration.
+  /etc/mcp-gateway/exec.d/ r,
+  /etc/mcp-gateway/exec.d/** r,
+  deny /etc/mcp-gateway/{gateway.yaml,gateway.d/**,servers.d/**,policy/**} rwklx,
+
+  deny network inet,
+  deny network inet6,
+
+  include if exists <local/mcp-server-exec>
+}

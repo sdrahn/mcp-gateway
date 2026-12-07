@@ -34,7 +34,7 @@ their own domains:
 |---|---|---|
 | `mcpgw_t` | the gateway | read its configuration, write its state, serve its sockets, bind `mcp_port_t`, `mcp_metrics_port_t` and `mcp_opa_status_port_t`, ask systemd over D-Bus to start `mcp-*` units, talk to OPA; mail with `mcpgw_can_send_mail` |
 | `mcpopa_t` | OPA | read the policy, serve its socket; network only with `mcpopa_can_network` (bundle servers on HTTP ports, its status reports to the gateway) |
-| `mcpsrv_generic_t` | MCP servers without `selinux_type` | stdio, libraries, `/etc`, syslog |
+| `mcpsrv_generic_t` | MCP servers without `confinement.selinux` | stdio, libraries, `/etc`, syslog |
 | `mcpsrv_fs_t` | the file server (`mcp-server-fs`) | additionally user home content (read/write); `~/.config`, `~/.cache`, `~/.local/share` with `mcpsrv_fs_manage_xdg`; never `~/.ssh`, `~/.gnupg` or browser profiles (chapter 4, "A file server on the user's home") |
 | `mcpsrv_docs_t` | the documentation server `gateway-docs` | read `/usr`, nothing of the users' |
 | `mcpsrv_exec_t` | the command server `exec` | run the allowed commands; read system state |
@@ -342,7 +342,7 @@ personal data under the GDPR.
       `oob`, not `form`; `self` removed from approver rules of high-risk
       servers; `approvals.self_needs_password` not set to `false` (the
       doctor's `own approvals` is OK).
-- [ ] Each server with its own `selinux_type`, `network: false` unless
+- [ ] Each server with its own `confinement.selinux`, `network: false` unless
       needed, `protect_home: read-only` or `yes` unless needed,
       `run_as: dynamic` where it need not act as the user; `landlock`
       with the trees it works on, `required: true` where the kernel

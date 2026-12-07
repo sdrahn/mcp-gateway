@@ -1,0 +1,42 @@
+# AppArmor profile for OPA as mcp-gateway's policy engine (mcp-opa.service,
+# AppArmorProfile=), as mcpopa_t: the policy and the rendered role data,
+# read and watched; its socket in /run/mcp-gateway. /usr/bin/opa is the
+# system's, so the profile attaches to the unit, not to the program. No
+# network by default (the unit has PrivateNetwork=yes): for a bundle
+# server or a decision log collector, add the network rules in
+# local/mcp-opa, as the boolean mcpopa_connect_http does.
+
+abi <abi/3.0>,
+include <tunables/global>
+
+profile mcp-opa flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/base>
+  include <abstractions/nameservice>
+  include <abstractions/ssl_certs>
+
+  /usr/bin/opa mr,
+  /usr/{lib,libexec}/mcp-gateway/opa mr,
+
+  unix,
+  /run/systemd/journal/stdout rw,
+
+  /etc/mcp-gateway/ r,
+  /etc/mcp-gateway/** r,
+  deny /etc/mcp-gateway/credentials/** rwklx,
+  deny /etc/mcp-gateway/bundle/signing.pem rwklx,
+  /usr/share/mcp-gateway/ r,
+  /usr/share/mcp-gateway/** r,
+  /run/mcp-opa/ r,
+  /run/mcp-opa/** r,
+  /run/mcp-gateway/ r,
+  /run/mcp-gateway/opa.sock rw,
+
+  owner @{PROC}/@{pid}/** r,
+  @{PROC}/sys/net/** r,
+  @{PROC}/{cpuinfo,meminfo,stat}  r,
+  /sys/fs/cgroup/** r,
+  /sys/kernel/mm/transparent_hugepage/** r,
+  /sys/devices/system/cpu/** r,
+
+  include if exists <local/mcp-opa>
+}

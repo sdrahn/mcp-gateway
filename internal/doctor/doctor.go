@@ -496,9 +496,9 @@ func entersDomain(fileType, domain string) bool {
 // systemd: the system bus).
 func otherServersProgram(r Result, path, cur, exp, owner, domain string, readOnly bool) Result {
 	r.Status = Fail
-	r.Summary = fmt.Sprintf("%s is labeled %s, the program of %s, but the server's definition says selinux_type %s: systemd cannot start it there",
+	r.Summary = fmt.Sprintf("%s is labeled %s, the program of %s, but the server's definition says confinement.selinux %s: systemd cannot start it there",
 		path, cur, owner, domain)
-	r.Details = []string{fmt.Sprintf("if it is that server's program, set selinux_type: %s in the definition "+
+	r.Details = []string{fmt.Sprintf("if it is that server's program, set confinement.selinux: %s in the definition "+
 		"(compare it with the shipped definitions in /usr/share/mcp-gateway/servers.d); a relabel does not help", owner)}
 	if exp != cur {
 		keep := fmt.Sprintf("semanage fcontext -a -t %s %s", cur, path)
@@ -784,8 +784,11 @@ func unsupported(r *landlock.Rules, abi int) []string {
 // definitions have landlock (roadmap step 30): whether their launcher is
 // installed, and per server what the kernel leaves out of its rules;
 // with required, a server whose rules the kernel cannot apply in full
-// does not start.
-func Landlock(backends map[string]*config.Backend, k LandlockKernel, launcher bool) []Result {
+// does not start. needed is a host where Landlock keeps a server's
+// instances apart (AppArmor, D26; supervisor.LandlockNeeded): there a
+// server with landlock does not start on a kernel without it, and a
+// kernel without it is a warning even when no server asks for it.
+func Landlock(backends map[string]*config.Backend, k LandlockKernel, launcher, needed bool) []Result {
 	var with, refused, details []string
 	for _, name := range sortedKeys(backends) {
 		l := backends[name].Landlock
@@ -794,7 +797,7 @@ func Landlock(backends map[string]*config.Backend, k LandlockKernel, launcher bo
 		}
 		with = append(with, name)
 		if k.ABI == 0 {
-			if l.Required {
+			if l.Required || needed {
 				refused = append(refused, name)
 			}
 			continue
@@ -813,7 +816,15 @@ func Landlock(backends map[string]*config.Backend, k LandlockKernel, launcher bo
 		fix = "add landlock to the kernel's lsm= boot parameter (cat /sys/kernel/security/lsm shows the list) and reboot"
 	}
 	r := Result{Check: "landlock"}
+	why := "landlock: required"
+	if needed {
+		why = "with AppArmor, Landlock keeps the instances of a server apart"
+	}
 	switch {
+	case len(with) == 0 && k.ABI == 0 && needed:
+		r.Status = Warn
+		r.Summary = missing + "; no server definition asks for it, but with AppArmor it keeps the instances of a server apart, and a server with landlock would not start"
+		r.Details = []string{fix}
 	case len(with) == 0:
 		r.Status = OK
 		r.Summary = fmt.Sprintf("Landlock ABI %d; no server definition restricts its instances with it", k.ABI)
@@ -826,12 +837,12 @@ func Landlock(backends map[string]*config.Backend, k LandlockKernel, launcher bo
 		r.Details = []string{"reinstall the package mcp-gateway"}
 	case len(refused) > 0:
 		r.Status = Fail
-		r.Summary = fmt.Sprintf("%s: instances of %s cannot start (landlock: required)", missing, strings.Join(refused, ", "))
+		r.Summary = fmt.Sprintf("%s: instances of %s cannot start (%s)", missing, strings.Join(refused, ", "), why)
 		if k.ABI > 0 {
 			r.Summary = fmt.Sprintf("Landlock ABI %d cannot apply all the rules of %s: their instances cannot start (landlock: required)",
 				k.ABI, strings.Join(refused, ", "))
 			fix = "a newer kernel, or drop required from those definitions"
-		} else {
+		} else if !needed {
 			fix += ", or drop required from those definitions"
 		}
 		r.Details = append(details, fix)
@@ -1113,7 +1124,7 @@ func SELinuxTypes(backends map[string]*config.Backend, valid func(string) (bool,
 		out = append(out, Result{Check: "SELinux type " + t, Status: Fail,
 			Summary: fmt.Sprintf("%s is not in the loaded policy: servers %s cannot start", t, strings.Join(missing[t], ", ")),
 			Details: []string{"install the SELinux module that defines it (semodule -l lists the loaded ones),",
-				"or remove selinux_type from the definition to use mcpsrv_generic_t"}})
+				"or remove confinement.selinux from the definition to use mcpsrv_generic_t"}})
 	}
 	return out
 }

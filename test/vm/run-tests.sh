@@ -969,7 +969,8 @@ cat >/etc/mcp-gateway/servers.d/privtest.yaml <<'END'
 name: privtest
 command: ["/usr/libexec/mcpgw-privtest"]
 run_as: root
-selinux_type: mcpsrv_privtest_t
+confinement:
+  selinux: mcpsrv_privtest_t
 privileged: true
 END
 # "hold" by exact name (allowed), everything else through the wildcard
@@ -1034,7 +1035,8 @@ cat >/etc/mcp-gateway/servers.d/privtest.yaml <<'END'
 name: privtest
 command: ["/usr/libexec/mcpgw-privtest"]
 run_as: root
-selinux_type: mcpsrv_privtest_t
+confinement:
+  selinux: mcpsrv_privtest_t
 sandbox:
   capabilities: [CAP_SYS_ADMIN]
 END
@@ -1785,6 +1787,13 @@ if command -v semanage >/dev/null && command -v openssl >/dev/null; then
 	jq '.scopes = {"mcp:read": {"permissions": [{"server": "fs", "tool": "read_*"}]}, "mcp:write": {"roles": ["tester"]}}' \
 		/etc/mcp-gateway/policy/rbac/data.yaml >/root/hl-data.json &&
 		cat /root/hl-data.json >/etc/mcp-gateway/policy/rbac/data.yaml
+	# Reads pass with the ceiling or without it: wait for OPA to hold it
+	# (rendered by mcp-policy-render), or the write below may beat it.
+	hl_ceiling() {
+		curl -s --unix-socket /run/mcp-gateway/opa.sock http://opa/v1/data/mcp/rbac/scopes |
+			jq -e '.result["mcp:read"] and .result["mcp:write"]' >/dev/null
+	}
+	check "OPA has the role data's scope ceiling" eventually 20 hl_ceiling
 	hl_read=$(hl_tok "aud=$hl_url&sub=alice&preferred_username=alice&scope=mcp+mcp:read")
 	hl_open "$hl_read"
 	hl_reads() { hl_call "$hl_read" read_file '{"path":"/home/alice/secret.txt"}' && hl_ok "alice secret"; }
@@ -1957,7 +1966,8 @@ if command -v semanage >/dev/null && command -v openssl >/dev/null; then
 name: whoserves
 command: ["/usr/libexec/mcpgw-privtest"]
 run_as: vmtest-delegate
-selinux_type: mcpsrv_privtest_t
+confinement:
+  selinux: mcpsrv_privtest_t
 END
 	jq '.roles.tester.permissions += [{"server": "whoserves", "tool": "read_file"}] | .bindings.users["agent-x"] += ["tester"]' \
 		/etc/mcp-gateway/policy/rbac/data.yaml >/root/hl-data.json &&
@@ -4224,14 +4234,15 @@ if [ -x /usr/libexec/mcp-server-zypp/zypp-mcp-tool ]; then
 fi
 no_type_warning() { ! journalctl -u mcp-gateway.service -o cat | grep -q 'not in the loaded SELinux policy'; }
 check "the gateway found every server's SELinux type" no_type_warning
-# A definition whose selinux_type has no module (as when a server
+# A definition whose confinement.selinux has no module (as when a server
 # definition is installed without it): systemd could not start it, even
 # in permissive mode. The doctor and the gateway say why.
 cat >/etc/mcp-gateway/servers.d/notype.yaml <<'END'
 name: notype
 command: ["/usr/libexec/mcpgw-privtest"]
 run_as: root
-selinux_type: mcpsrv_notype_t
+confinement:
+  selinux: mcpsrv_notype_t
 privileged: true
 END
 mcp-gateway-admin doctor --server notype --no-start >/root/doctor-notype.txt 2>&1
@@ -4242,7 +4253,7 @@ check "doctor: names the SELinux type that is not in the policy" \
 restarted=$(date +%s)
 systemctl restart mcp-gateway.service
 wait_socket
-type_warning() { journalctl -u mcp-gateway.service -o cat --since "@$restarted" | grep 'not in the loaded SELinux policy' | grep -q 'selinux_type=mcpsrv_notype_t'; }
+type_warning() { journalctl -u mcp-gateway.service -o cat --since "@$restarted" | grep 'not in the loaded SELinux policy' | grep -q 'selinux=mcpsrv_notype_t'; }
 check "the gateway warns of the missing SELinux type at start" type_warning
 rm -f /etc/mcp-gateway/servers.d/notype.yaml
 systemctl restart mcp-gateway.service
@@ -4258,7 +4269,8 @@ restorecon -R /opt/ll-test
 cat >/etc/mcp-gateway/servers.d/llfail.yaml <<'END'
 name: llfail
 command: ["/usr/libexec/mcp-servers/mcp-server-exec", "--commands", "/opt/ll-test/c.yaml"]
-selinux_type: mcpsrv_exec_t
+confinement:
+  selinux: mcpsrv_exec_t
 landlock:
   read: ["/var"]
 END

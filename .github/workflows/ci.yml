@@ -343,6 +343,111 @@ jobs:
           path: rpms/
           retention-days: 7
 
+  # SLE 15 SP7 (D26): the OBS package built on the SP7 base container from
+  # its public SLE_BCI repository (no registration), with the AppArmor
+  # profiles instead of the SELinux modules, no Cockpit page and, of the
+  # server setups, systemd-mcp only (the spec's sle15 conditionals).
+  sle15:
+    runs-on: ubuntu-24.04
+    container: registry.suse.com/suse/sle15:15.7
+    steps:
+      - name: Install tools and rpm macro packages
+        run: >
+          zypper -n --gpg-auto-import-keys in --no-recommends
+          git tar gzip rpm-build rpmlint
+          sysuser-tools systemd-rpm-macros apparmor-rpm-macros
+          apparmor-parser apparmor-abstractions systemd
+      - uses: actions/checkout@v4
+      - name: Install build dependencies (from the spec, as OBS does)
+        run: |
+          rpmspec -q --buildrequires packaging/suse/mcp-gateway.spec | tee /tmp/buildrequires
+          xargs -d '\n' zypper -n --gpg-auto-import-keys in --no-recommends </tmp/buildrequires
+      - name: Prepare sources (tarball and vendor.tar.gz, as the OBS services do)
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          version=$(rpmspec -q --srpm --qf '%{version}' packaging/suse/mcp-gateway.spec)
+          mkdir -p ~/rpmbuild/SOURCES
+          git archive --prefix="mcp-gateway-$version/" -o ~/rpmbuild/SOURCES/mcp-gateway-$version.tar.gz HEAD
+          go mod vendor
+          tar czf ~/rpmbuild/SOURCES/vendor.tar.gz vendor
+          rm -rf vendor
+          cp packaging/suse/mcp-gateway-rpmlintrc ~/rpmbuild/SOURCES/
+      - name: rpmbuild
+        run: rpmbuild -ba --define "_topdir $HOME/rpmbuild" packaging/suse/mcp-gateway.spec
+      - name: rpmlint
+        # SP7's rpmlint 1.x takes the configuration with -f.
+        run: |
+          { cat packaging/suse/mcp-gateway-rpmlintrc; echo 'addFilter("no-changelogname-tag")'; } >/tmp/rpmlintrc
+          rpmlint -f /tmp/rpmlintrc ~/rpmbuild/RPMS/*/*.rpm
+      - name: Files in two packages
+        run: tools/check-packaged-twice ~/rpmbuild/RPMS/*/*.rpm
+      - name: The AppArmor profiles compile with SP7's apparmor_parser
+        run: apparmor/lint.sh
+      - name: Install and smoke-test
+        run: |
+          zypper -n --gpg-auto-import-keys in --no-recommends sysuser-shadow shadow polkit
+          # opa is a runtime dependency only (SLE 15 has no package of it).
+          rpm -ivh --nodeps ~/rpmbuild/RPMS/x86_64/mcp-gateway-[0-9]*.rpm ~/rpmbuild/RPMS/x86_64/mcp-gateway-fs-server-*.rpm \
+            ~/rpmbuild/RPMS/x86_64/mcp-gateway-exec-server-*.rpm ~/rpmbuild/RPMS/x86_64/mcp-gateway-restarts-server-*.rpm \
+            ~/rpmbuild/RPMS/x86_64/mcp-gateway-storage-server-*.rpm ~/rpmbuild/RPMS/noarch/mcp-gateway-apparmor-*.rpm
+          getent passwd mcp-gateway mcp-opa
+          mcp-gateway --version
+          mcp-gateway --check 2>&1 | tee /tmp/check.log
+          grep -q 'config=/etc/mcp-gateway/gateway.yaml' /tmp/check.log
+          grep -q 'backends=4' /tmp/check.log
+          mcp-gateway --check-policy-data
+          test -x /usr/libexec/mcp-gateway/mcp-landlock
+          test -x /usr/libexec/mcp-servers/mcp-server-fs
+          test -f /usr/share/polkit-1/rules.d/50-mcp-gateway-sle15.rules
+          test -f /etc/apparmor.d/mcp-gateway
+          test -f /etc/apparmor.d/local/mcp-server-exec
+          rpm -ivh --nodeps ~/rpmbuild/RPMS/noarch/mcp-gateway-profile-systemd-*.rpm
+          id -nG mcp-sysmgmt | grep -qw systemd-journal
+          mcp-gateway --check >/tmp/check.log 2>&1; grep -q 'backends=5' /tmp/check.log
+          # None of the packages SLE 15 does not get.
+          for p in selinux cockpit tests profile-firewalld profile-zypp profile-snapper profile-suseconnect profile-podman; do
+            test -z "$(ls ~/rpmbuild/RPMS/*/mcp-gateway-$p-* 2>/dev/null)"
+          done
+      - name: Collect the packages
+        run: mkdir rpms && cp ~/rpmbuild/RPMS/*/*.rpm rpms/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rpms-sle15
+          path: rpms/
+          retention-days: 7
+
+  # The SLE 15 SP7 packages at work under AppArmor: the SP7 base container
+  # booted with systemd, privileged, on the runner, whose kernel has
+  # AppArmor and Landlock. Loads the profiles, starts the gateway and a
+  # user's file server and checks their profiles (test/sle15). SP7's own
+  # kernel is openQA's.
+  sle15-apparmor:
+    needs: sle15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rpms-sle15
+          path: test/sle15/rpms
+      - uses: open-policy-agent/setup-opa@v2
+        with:
+          version: latest
+          static: true
+      - name: Build the test container
+        run: |
+          cp "$(command -v opa)" test/sle15/opa
+          sudo podman build -t mcp-gateway-sle15 test/sle15
+      - name: Boot it and run the test
+        run: |
+          sudo podman run -d --name sle15 --privileged --systemd=always mcp-gateway-sle15
+          sudo podman exec sle15 systemctl is-system-running --wait || true
+          sudo podman exec sle15 /usr/local/bin/apparmor-test.sh
+      - name: Journal
+        if: failure()
+        run: sudo podman exec sle15 journalctl -b --no-pager | tail -300
+
   # The MCP servers the setup packages are for, from their upstream sources
   # at pinned versions (test/vm/build-servers.sh), for the VM test.
   servers:

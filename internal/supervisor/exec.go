@@ -40,7 +40,7 @@ func (e *Exec) Start(_ context.Context, b *config.Backend, p principal.Principal
 	if err := CheckUser(b, p); err != nil {
 		return nil, err
 	}
-	argv := command(b, p)
+	argv := command(b, p, false)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Env = environment(b, p)
 	cmd.Stderr = os.Stderr

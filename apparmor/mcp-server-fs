@@ -1,0 +1,27 @@
+# AppArmor profile for the file server (mcp-server-fs), as mcpsrv_fs_t:
+# the principal's home, read and written as the principal, but not its
+# keys and not the XDG directories (as the boolean
+# mcpsrv_fs_manage_xdg is off: add them in local/mcp-server-fs).
+
+abi <abi/3.0>,
+include <tunables/global>
+
+profile mcp-server-fs flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/mcp-server>
+  include <abstractions/mcp-server-no-gateway-etc>
+
+  /usr/{lib,libexec}/mcp-servers/mcp-server-fs mrix,
+
+  owner @{HOME}/ r,
+  owner @{HOME}/** rwkl,
+  deny @{HOME}/.ssh/** rwkl,
+  deny @{HOME}/.gnupg/** rwkl,
+  deny @{HOME}/.config/** rwkl,
+  deny @{HOME}/.cache/** rwkl,
+  deny @{HOME}/.local/share/** rwkl,
+
+  deny network inet,
+  deny network inet6,
+
+  include if exists <local/mcp-server-fs>
+}

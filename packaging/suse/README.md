@@ -89,7 +89,9 @@ configuration of the previous minor release must keep working (decision
 D10), and CI fails while the snapshot is older than that.
 
 Build targets: SLES 16 and Leap 16 (supported), openSUSE Tumbleweed
-(development). SLES 15 and Leap 15 are not supported.
+(development); SLES 15 SP7 with AppArmor (D26: `%{sle15}` in the spec,
+the CI job `sle15` on the SP7 base container). Leap 15 builds the same
+way but is not tested.
 
 ## Packages
 
@@ -97,6 +99,7 @@ Build targets: SLES 16 and Leap 16 (supported), openSUSE Tumbleweed
 |---|---|
 | `mcp-gateway` | `mcp-gateway`, `mcp-connect`, `mcp-policy-bundle`, systemd units and OPA drop-ins, sysusers config, default configuration, policy, polkit rule |
 | `mcp-gateway-selinux` | SELinux module `mcp_gateway` (installed with the `%selinux_*` macros); pulled in automatically where `selinux-policy-targeted` is installed |
+| `mcp-gateway-apparmor` | SLES 15 only, instead of `mcp-gateway-selinux`: the AppArmor profiles of the gateway, OPA and the servers in `/etc/apparmor.d` (`local/` for additions), loaded on installation (`%apparmor_reload`); pulled in automatically where `apparmor-parser` is installed. SLES 15 also gets no `-cockpit`, no `-tests` and, of the server setups, `-profile-systemd` only |
 | `mcp-gateway-cockpit` | the Cockpit page (`/usr/share/cockpit/mcp-gateway`): approvals and grants, servers and instances, role bindings, audit records |
 | `mcp-gateway-desktop` | `mcp-gateway-notify`: desktop notifications for approvals the logged-in user may decide on (XDG autostart) |
 | `mcp-gateway-fs-server` | the file server `mcp-server-fs`, registered as server `fs` (replaces `mcp-gateway-demo-server`), and as `gateway-docs` on the documentation; `profiles/gateway-docs-mcp-docs.yaml` runs `gateway-docs` on mcp-docs instead (Suggests: `mcp-docs`) |
@@ -144,7 +147,8 @@ installing a definition to `/usr/share/mcp-gateway/servers.d/<name>.yaml`
 ```yaml
 name: git
 command: ["/usr/libexec/mcp-servers/mcp-git"]
-selinux_type: mcpsrv_git_t      # default: mcpsrv_generic_t (most restricted)
+confinement:
+  selinux: mcpsrv_git_t      # default: mcpsrv_generic_t (most restricted)
 network: true                   # default: false
 ```
 

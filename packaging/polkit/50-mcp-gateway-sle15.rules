@@ -1,0 +1,15 @@
+// SLE 15 only (systemd 254; the package installs this file there): systemd
+// passes the unit name of StartTransientUnit to polkit since 257, so before
+// that the gateway's request to start an instance comes without a "unit"
+// detail and 50-mcp-gateway.rules cannot match it. This rule allows the
+// gateway the manage-units requests that come without one: on systemd 254
+// StartTransientUnit and the manager's ClearJobs, ResetFailed and
+// EnqueueMarkedJobs. A request for an existing unit (stopping, killing or
+// restarting mcp-opa.service, ...) carries its name and is still decided
+// by 50-mcp-gateway.rules alone.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        subject.user == "mcp-gateway" && !action.lookup("unit")) {
+        return polkit.Result.YES;
+    }
+});

@@ -18,6 +18,9 @@ ReadWritePaths=/run/mcp-gateway
 # The distribution's opa binary, entered into its own SELinux domain here
 # rather than through a file label ("-": ignored where SELinux is off).
 SELinuxContext=-system_u:system_r:mcpopa_t:s0
+# On a host with AppArmor and the package mcp-gateway-apparmor (D26); "-":
+# ignored where the profile is not loaded.
+AppArmorProfile=-mcp-opa
 # Policy logic (vendor, /usr/share), the administrator's policy (/etc)
 # and the role data (rendered, /run/mcp-opa/rbac). Everything lives below
 # data.mcp, so the policy can share an OPA with other policies: "mcp:"

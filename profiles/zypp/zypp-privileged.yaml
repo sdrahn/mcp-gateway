@@ -10,6 +10,7 @@ name: zypp
 command: ["/usr/bin/mcp-server-zypp"]
 run_as: root
 network: true
-selinux_type: mcpsrv_zypp_t
+confinement:
+  selinux: mcpsrv_zypp_t
 privileged: true
 # No landlock: installing packages writes wherever they put files.

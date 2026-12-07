@@ -203,7 +203,7 @@ The drafts directory then holds:
 | File | Content |
 |---|---|
 | `mcp_git.te`, `mcp_git.fc` | the module: the template and one allow rule per kind of access seen, with paths and programs as comments; already compiled to `mcp_git.pp` |
-| `git.yaml` | the definition with `selinux_type: mcpsrv_git_t` (and `network: true` if the server connected to the network), and a `landlock` of the trees it used (below) |
+| `git.yaml` | the definition with `confinement.selinux: mcpsrv_git_t` (and `network: true` if the server connected to the network), and a `landlock` of the trees it used (below) |
 | `report.txt` | the calls and their answers, the denials, and hints |
 | `calls.json` | the calls and their answers, for scripts |
 
@@ -305,15 +305,17 @@ Server names must be unique across all files.
 | `version` | `1` | the version of the definition format (see chapter 3, [Format version](03-configuration.md#format-version)) |
 | `name` | — (required) | the server's name: lower case letters, digits and `-`, starting with a letter, at most 32 characters. It appears in endpoint paths (`--server git`, `/mcp/git`), in tool name prefixes (`git__commit`) and in policy (`"server": "git"`). |
 | `command` | — (required, or `url`) | the command line; the first element must be an absolute path. `${HOME}`, `${USER}` and `${UID}` are replaced by the principal's home directory, name and numeric user id; other `${…}` are left as they are. A principal without a local account (a remote user, chapter 5) has no uid: `${UID}` is empty for it. It has no home either: a server whose `command`, `env` or `landlock` trees name `${HOME}` is not offered to it (left out of its lists, calls refused with "server … works in the user's home directory; a principal without a local account has none") |
-| `url` | none | instead of `command`: the endpoint of a server that speaks Streamable HTTP, `https://…` (`http://` only to the local host, and in container mode to a cluster's Service, `name.namespace.svc` or `….svc.cluster.local`: chapter 16). See [Servers that speak HTTP](#servers-that-speak-http) |
+| `url` | none | instead of `command`: the endpoint of a server that speaks Streamable HTTP, `https://…` (`http://` only to the local host, and in container mode to a cluster's Service, `name.namespace.svc` or `….svc.cluster.local`: chapter 16). On a host with AppArmor, port 80 or 443 unless `servers.http_ports` in `gateway.yaml` adds another (chapter 3). See [Servers that speak HTTP](#servers-that-speak-http) |
 | `ca_file` | none | with an `https://` `url`: CA certificates (PEM, an absolute path) the server's certificate may chain to besides the system's, for a server whose certificate a private CA signed |
 | `image`, `resources`, `node_selector`, `tolerations` | none | with `command`, for the Kubernetes launcher (2.0, chapter 16): the image an instance's pod runs, its `requests` and `limits` (`cpu`, `memory`, `ephemeral-storage`), the labels of the nodes it may run on, and the taints it tolerates (`key`, `operator`, `value`, `effect`, `toleration_seconds`). Refused on a host, and until the launcher is in place (roadmap step 47) |
 | `headers` | none | with `url`: headers sent with each request (map); `${CREDENTIAL:name}` in a value is the secret `name` from `credentials` |
-| `proxy` | none | with an `https://` `url`: an HTTP proxy to tunnel through, `http://host:port` (or `https://`). See [Through a proxy](#through-a-proxy) |
+| `proxy` | none | with an `https://` `url`: an HTTP proxy to tunnel through, `http://host:port` (or `https://`). On a host with AppArmor, its port is 80, 443, a proxy port (3128, 8080, …) or one of `servers.http_ports` (chapter 3). See [Through a proxy](#through-a-proxy) |
 | `proxy_headers` | none | with `proxy`: headers sent to the proxy (map), typically `Proxy-Authorization`; `${CREDENTIAL:name}` as in `headers` |
 | `sign_in` | none | with `url`: each user signs in to the server with their own account there (`scopes`, `client_id`, `client_secret`). See [Signing in for each user](#signing-in-for-each-user) |
 | `env` | none | extra environment variables (map); `${HOME}`, `${USER}` and `${UID}` are replaced as in `command`; a variable naming `${UID}` is left out for a principal without a local account (`XDG_RUNTIME_DIR: /run/user/${UID}`); names starting with `MCP_GATEWAY_` are the gateway's and refused ("Whom an instance serves") |
-| `selinux_type` | `mcpsrv_generic_t` (`mcpsrv_http_t` with `url`) | the SELinux domain instances run in; must be `mcpsrv_<name>_t` (see [SELinux domains](#selinux-domains-for-servers)) |
+| `confinement.selinux` | `mcpsrv_generic_t` (`mcpsrv_http_t` with `url`) | the SELinux domain instances run in; must be `mcpsrv_<name>_t` (see [SELinux domains](#selinux-domains-for-servers)) |
+| `confinement.apparmor` | `mcp-server-generic` (`mcp-server-http` with `url`) | the AppArmor profile instances run in, on a host with AppArmor whose gateway's profiles are loaded (`apparmor/` in the sources: `mcp-server-generic`, `-http`, `-oauth`, `-fs`, `-exec`, `-restarts`, `-storage`, `-systemd`); a server whose profile is not loaded does not start, and the gateway's log names it. Without the gateway's profiles, instances run in systemd's sandbox only, as before |
+| `selinux_type` | — | deprecated since 2.2, removed in the next minor release: the same as `confinement.selinux`, which a definition may not set beside it |
 | `isolation` | `principal` | `principal`: one instance per principal, shared by that principal's sessions. `session`: a new instance per session; agents of MCP 2026-07-28 have no session and share one instance per principal, as with `principal`, unless `contexts` gives them their own. |
 | `contexts` | `false` | with `isolation: session`: agents of MCP 2026-07-28 may open contexts, each with an instance of its own. See [Contexts](#contexts-for-agents-without-sessions) |
 | `network` | `false` | allow network access. Without it, the instance has a private network namespace and only unix sockets. |
@@ -323,7 +325,7 @@ Server names must be unique across all files.
 | `discovery` | `shared` (`instance` with `sign_in`) | where tool and prompt lists come from: `shared` (one gateway-owned instance per server, cached; listing starts no per-user instances), `instance` (each principal's own instance, for servers whose tools depend on the user) |
 | `credentials` | none | secrets handed to the server by systemd, see [Secrets](#secrets) |
 | `tool_notes` | none | notes on tools, by tool name (up to 500 characters each), added to the tools' descriptions after "Administrator's note:": what the server's own description does not say, such as an argument's format. The doctor warns about a note for a tool the server does not offer |
-| `landlock` | none | restrict each instance with the Landlock LSM, a second wall behind the domain and the sandbox: `read`, `write`, `exec` (lists of trees; `${HOME}`, `${USER}` and `${UID}` are the principal's; a tree naming `${UID}` is left out for a principal without a local account), `tcp_connect`, `tcp_bind` (ports; an empty list allows none, unset leaves TCP to the sandbox), `required` (refuse to start where the kernel cannot apply all of it). See "Landlock" below |
+| `landlock` | none | restrict each instance with the Landlock LSM, a second wall behind the domain and the sandbox: `read`, `write`, `exec` (lists of trees; `${HOME}`, `${USER}` and `${UID}` are the principal's; a tree naming `${UID}` is left out for a principal without a local account), `tcp_connect`, `tcp_bind` (ports; an empty list allows none, unset leaves TCP to the sandbox), `required` (refuse to start where the kernel cannot apply all of it). On a host with AppArmor, where Landlock keeps the instances of a server apart, an instance does not start on a kernel without Landlock, `required` or not; a kernel that applies part of the rules is enough there. See "Landlock" below |
 | `sandbox.protect_home` | `read-only` | access to home directories: `yes` (none), `read-only`, `read-write` |
 | `sandbox.read_write_paths` | none | existing absolute paths the instance may write despite `ProtectSystem=strict` (systemd `ReadWritePaths=`); paths of the gateway itself, and directories containing them, are refused |
 | `sandbox.state_directory` | none | a directory below `/var/lib` (a relative name, e.g. `my-server`) that systemd creates for the instance, owned by its user, mode 0700, writable and kept across instances (systemd `StateDirectory=`) |
@@ -338,7 +340,8 @@ name: fs
 command: ["/usr/libexec/mcp-servers/mcp-server-fs", "--root", "${HOME}"]
 env:
   LOG_LEVEL: info
-selinux_type: mcpsrv_fs_t
+confinement:
+  selinux: mcpsrv_fs_t
 isolation: principal
 network: false
 run_as: principal
@@ -528,7 +531,8 @@ host's network namespace, to look at, not to use:
 ```yaml
 name: netinfo
 command: ["/usr/libexec/mcp-servers/mcp-server-netinfo"]
-selinux_type: mcpsrv_netinfo_t
+confinement:
+  selinux: mcpsrv_netinfo_t
 network: false
 network_view: host
 ```
@@ -815,7 +819,8 @@ name: zypp
 command: ["/usr/bin/mcp-server-zypp"]
 run_as: root
 network: true
-selinux_type: mcpsrv_zypp_t
+confinement:
+  selinux: mcpsrv_zypp_t
 privileged: true
 ```
 
@@ -869,7 +874,8 @@ names the capability:
 name: tukit
 command: ["/usr/bin/mcp-server-tukit"]
 run_as: root
-selinux_type: mcpsrv_tukit_t
+confinement:
+  selinux: mcpsrv_tukit_t
 sandbox:
   protect_home: "yes"
   capabilities: [CAP_SYS_ADMIN]
@@ -1175,7 +1181,8 @@ of the demo server's definition, so that a copy of it in
 ```yaml
 name: fs
 command: ["/usr/libexec/mcp-servers/mcp-server-fs", "--root", "${HOME}"]
-selinux_type: mcpsrv_fs_t          # may read and write user home content
+confinement:
+  selinux: mcpsrv_fs_t          # may read and write user home content
 sandbox:
   protect_home: read-write
 ```
@@ -1437,7 +1444,7 @@ nothing beyond what the user may. For a command that needs more (another
 user's journal, files in homes), run it in a test with
 `mcp-gateway-admin profile --server exec` and load the module it
 drafts, or define a second command server with a domain of its own
-(copy `exec.yaml` under another name, with its own `selinux_type` and
+(copy `exec.yaml` under another name, with its own `confinement.selinux` and
 `--commands` directory). A command that needs root and writes the
 system (`zypper refresh`: its lock in `/run`, zypp's caches, the
 network) belongs in a systemd unit that agents start through the
@@ -1454,7 +1461,8 @@ for one that runs as a local program:
 ```yaml
 name: github
 command: ["/usr/libexec/mcp-servers/mcp-github-wrapper"]
-selinux_type: mcpsrv_github_t      # needs a module allowing HTTPS, see below
+confinement:
+  selinux: mcpsrv_github_t      # needs a module allowing HTTPS, see below
 network: true
 run_as: dynamic                    # no need for the user's account
 sandbox:
@@ -1493,7 +1501,7 @@ run_as: dynamic
 
 ## SELinux domains for servers
 
-Without `selinux_type`, instances run in `mcpsrv_generic_t`, the most
+Without `confinement.selinux`, instances run in `mcpsrv_generic_t`, the most
 restricted domain: it may use its stdio, load libraries, read `/etc`
 and the localization files, and log to syslog. That is enough for simple
 servers, not for ones that read the home directory or use the network.
@@ -1525,7 +1533,7 @@ semodule -i mcp_git.pp
 restorecon -v /usr/libexec/mcp-servers/mcp-git
 ```
 
-Then set `selinux_type: mcpsrv_git_t` in the definition.
+Then set `confinement.selinux: mcpsrv_git_t` in the definition.
 
 Notes:
 
@@ -1533,7 +1541,7 @@ Notes:
   Without its module, systemd cannot start instances, in permissive
   mode too ("Failed to change SELinux context to
   system_u:system_r:mcpsrv_git_t:s0"). The gateway warns at start of
-  every `selinux_type` the policy does not know ("selinux_type is not in
+  every `confinement.selinux` the policy does not know ("confinement.selinux is not in
   the loaded SELinux policy"), and `mcp-gateway-admin doctor` fails the check
   `SELinux type`; `semodule -l` lists the loaded modules.
 

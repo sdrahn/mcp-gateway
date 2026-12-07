@@ -6,8 +6,9 @@ configuration itself is chapter 3.
 ## Requirements
 
 - **SLES 16 or openSUSE Leap 16**; openSUSE Tumbleweed is built too, as
-  the development platform. SLES 15 and Leap 15 are not supported (they
-  use AppArmor; the confinement relies on SELinux).
+  the development platform. **SLES 15 SP7** confines with AppArmor
+  instead of SELinux, with fewer packages ("SLES 15 SP7 and AppArmor"
+  below).
 - **OPA** (`/usr/bin/opa`), the Open Policy Agent binary.
 - **SELinux** in enforcing mode is recommended (the gateway also runs
   without it, with less isolation).
@@ -49,6 +50,42 @@ SELinux policy is installed. The packages create:
 | user `mcp-opa` | runs OPA |
 | group `mcp-gateway` | shared by both (runtime directory) |
 | group `mcp-users` | local users allowed to connect to the gateway |
+
+### SLES 15 SP7 and AppArmor
+
+SLES 15 uses AppArmor, not SELinux. Its packages differ:
+
+- `mcp-gateway-apparmor` instead of `mcp-gateway-selinux`, pulled in
+  where AppArmor is installed: the profiles of the gateway
+  (`mcp-gateway`), OPA (`mcp-opa`) and the servers (`mcp-server-*`) in
+  `/etc/apparmor.d`. Its installation loads them; restart
+  `mcp-gateway.service` afterwards. Additions go to
+  `/etc/apparmor.d/local/<profile>`, which the profiles include and
+  updates keep (`local/mcp-server-exec` holds the child profiles of the
+  shipped commands, chapter 4).
+- Of the server setups only `mcp-gateway-profile-systemd`; no
+  `mcp-gateway-cockpit` (SLES 15 has no Cockpit) and no
+  `mcp-gateway-tests`.
+- `opa` is not in the SLES 15 repositories: install it from the OBS
+  project that builds mcp-gateway, or build it (packaging/suse/README.md).
+- The kernel must have Landlock (`cat /sys/kernel/security/lsm`): on a
+  host with AppArmor, Landlock keeps the instances of a server apart, and
+  a definition with `landlock` does not start without it (chapter 4).
+- systemd 254 does not name the unit to polkit when the gateway starts
+  an instance, so `50-mcp-gateway-sle15.rules` lets the gateway's account
+  make the requests of `org.freedesktop.systemd1.manage-units` that name
+  none: starting transient units, and systemd's `ClearJobs`,
+  `ResetFailed` and `EnqueueMarkedJobs`. Requests for an existing unit
+  name it, and the gateway still may not stop or restart `mcp-opa.service`
+  or any other unit but its instances.
+
+The gateway uses the profiles only when they are loaded: it runs in its
+own profile `mcp-gateway` then (`cat /proc/$(pidof mcp-gateway)/attr/apparmor/current`
+says `mcp-gateway (enforce)`; the list of loaded profiles,
+`/sys/kernel/security/apparmor/profiles`, is root's only). Otherwise its
+instances run in systemd's sandbox only, and it warns at start. A server
+reaching for the gateway's configuration, state or sockets is denied and
+logged (`apparmor="DENIED"` in the kernel log).
 
 ### Transactional systems
 

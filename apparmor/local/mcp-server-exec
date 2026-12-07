@@ -1,0 +1,60 @@
+# The commands of mcp-server-exec, each in a child profile of its own
+# (D26): for each command in /etc/mcp-gateway/exec.d, a rule that runs its
+# program in the child profile, and the profile. These are those of the
+# shipped examples (exec.d/examples.yaml); add one for each command you
+# add, then reload the profile (apparmor_parser -r
+# /etc/apparmor.d/mcp-server-exec).
+
+  /usr/bin/uname Cx -> uname,
+  profile uname {
+    include <abstractions/base>
+    /usr/bin/uname mr,
+  }
+
+  /usr/bin/cat Cx -> cat-os-release,
+  profile cat-os-release {
+    include <abstractions/base>
+    /usr/bin/cat mr,
+    /etc/os-release r,
+    /usr/lib/os-release r,
+  }
+
+  /usr/bin/uptime Cx -> uptime,
+  profile uptime {
+    include <abstractions/base>
+    /usr/bin/uptime mr,
+    @{PROC}/{uptime,loadavg} r,
+    /{,var/}run/utmp r,
+  }
+
+  /usr/bin/free Cx -> free,
+  profile free {
+    include <abstractions/base>
+    /usr/bin/free mr,
+    @{PROC}/meminfo r,
+  }
+
+  /usr/bin/df Cx -> df,
+  profile df {
+    include <abstractions/base>
+    /usr/bin/df mr,
+    @{PROC}/@{pid}/mountinfo r,
+    @{PROC}/self/mountinfo r,
+  }
+
+  /usr/bin/stat Cx -> stat-reboot-needed,
+  profile stat-reboot-needed {
+    include <abstractions/base>
+    /usr/bin/stat mr,
+    /run/reboot-needed r,
+  }
+
+  /usr/bin/rpm Cx -> rpm-query,
+  profile rpm-query {
+    include <abstractions/base>
+    /usr/bin/rpm mr,
+    /etc/rpm/** r,
+    /usr/lib/rpm/** r,
+    /usr/lib/sysimage/rpm/** rk,
+    /var/lib/rpm/** rk,
+  }
