@@ -540,3 +540,25 @@ func TestTrustedHost(t *testing.T) {
 		t.Error("private_hosts without sign_in")
 	}
 }
+
+// Where the gateway checks the ports (AppArmor, D26), a sign-in step to
+// a port it does not allow is refused before a helper starts.
+func TestHelperPortAllowed(t *testing.T) {
+	f := newFixture(t)
+	f.m.PortAllowed = func(port int) bool { return port == 443 }
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_, err := f.m.helper(ctx, f.b, alice, "https://as.example.com:8443/token", oauth.Request{})
+	if err == nil || !strings.Contains(err.Error(), "servers.http_ports") {
+		t.Errorf("port 8443: %v", err)
+	}
+	if len(f.l.starts) != 0 {
+		t.Errorf("a helper started for a refused port: %d", len(f.l.starts))
+	}
+	// An allowed port starts the helper (whose request then fails: the
+	// host is not there).
+	_, _ = f.m.helper(ctx, f.b, alice, "https://as.example.com/token", oauth.Request{})
+	if len(f.l.starts) != 1 {
+		t.Errorf("port 443: %d helpers started", len(f.l.starts))
+	}
+}

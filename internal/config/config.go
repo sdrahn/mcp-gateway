@@ -106,6 +106,8 @@ type Gateway struct {
 	ServerDiscovery ServerDiscovery `yaml:"server_discovery"`
 	// Agents configures how the gateway speaks to agents.
 	Agents Agents `yaml:"agents"`
+	// Servers holds what applies to all servers (ports.go).
+	Servers Servers `yaml:"servers"`
 
 	// Warnings are the deprecated keys the file uses (see deprecation).
 	Warnings []string `yaml:"-"`
@@ -1075,6 +1077,9 @@ func (g *Gateway) Validate() error {
 		return err
 	}
 	if err := g.validateDeployment(); err != nil {
+		return err
+	}
+	if err := g.Servers.validate(); err != nil {
 		return err
 	}
 	if g.Deployment == DeploymentHost && !filepath.IsAbs(g.Socket) {

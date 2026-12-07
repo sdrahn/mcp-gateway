@@ -711,6 +711,31 @@ listener above, reachable from the users' browsers.
 |---|---|---|
 | `sign_in.timeout` | `10m` | how long a sign-in may take, from the link to the callback; the call that started it waits as long |
 
+### Ports of servers that speak HTTP
+
+```yaml
+servers:
+  http_ports: []
+```
+
+Where SELinux confines the connector of a server defined with `url`
+and the sign-in helper, its policy decides which ports they reach:
+HTTP ports, and proxy ports for a `proxy` (any port with the boolean
+`mcpsrv_http_connect_any`). On a host with AppArmor, whose profiles name
+no ports, the gateway checks them itself (`mcp-gateway --check`, at the
+start and at every reload): a `url` on a port other than 80 or 443, or a
+`proxy` on a port other than those or a proxy port (3128, 3401, 4827,
+8080, 8118, 8123, 10001 to 10010), is refused, and so is a sign-in step
+to such a port.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `servers.http_ports` | `[]` | more ports servers defined with `url`, the hosts of their sign-ins and their proxies may use on a host with AppArmor, e.g. `[8443]`; ignored, with a warning, on a host with SELinux, where its policy decides; takes effect at the next start |
+
+Only `gateway.yaml` allows ports: a server's definition cannot. A
+package that ships a definition for a server on another port says which
+port to add.
+
 ## Validating
 
 ```bash

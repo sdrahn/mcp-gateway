@@ -211,6 +211,13 @@ func run(log *slog.Logger, configPath string, checkOnly bool, policyData string)
 	if err := config.CheckDeployment(gw, backends); err != nil {
 		return err
 	}
+	if checksPorts(gw) {
+		if err := config.CheckURLPorts(gw, backends); err != nil {
+			return err
+		}
+	} else if len(gw.Servers.HTTPPorts) > 0 && !gw.Container() {
+		log.Warn("servers.http_ports is not used on this host: its SELinux policy decides the ports servers reach (mcpsrv_http_connect_any)")
+	}
 	if checkOnly {
 		files, err := jsonFiles(policyData)
 		if err != nil {
@@ -479,6 +486,9 @@ func run(log *slog.Logger, configPath string, checkOnly bool, policyData string)
 			}
 			if err == nil {
 				err = config.CheckDeployment(gw, next)
+			}
+			if err == nil && checksPorts(gw) {
+				err = config.CheckURLPorts(gw, next)
 			}
 			return next, err
 		}, set: r.SetBackends,
@@ -854,6 +864,9 @@ func newSignIns(log *slog.Logger, gw *config.Gateway, launcher supervisor.Launch
 	}
 	m := &signin.Manager{Store: tokens, Launcher: launcher, Log: log, Audit: auditLog,
 		RedirectURI: gw.RedirectURI(), RunDir: runDir, Timeout: gw.SignIn.Timeout}
+	if checksPorts(gw) {
+		m.PortAllowed = gw.HTTPPortAllowed
+	}
 	if strings.HasPrefix(gw.RedirectURI(), "https://") {
 		m.ClientMetadataURL = strings.TrimSuffix(gw.RedirectURI(), "/callback") + "/client.json"
 	}
@@ -1369,6 +1382,15 @@ func warnElevated(log *slog.Logger, name string, b *config.Backend) {
 	if len(rights) > 0 {
 		log.Warn("server with capabilities: runs in the sandbox with "+strings.Join(rights, " and ")+"; every call is decided by policy and approval as for a privileged server", "server", name)
 	}
+}
+
+// checksPorts reports whether the gateway checks the ports of servers
+// defined with url, of their sign-ins and of their proxies itself: on a
+// host whose instances AppArmor confines, which names no ports, where
+// SELinux's policy would bound them (D26).
+func checksPorts(gw *config.Gateway) bool {
+	return !gw.Container() && gw.Supervisor.Mode == "systemd" &&
+		supervisor.ChooseModule(gw.Supervisor.SELinux, supervisor.DetectModule()) == supervisor.ModuleAppArmor
 }
 
 // warnMissingSELinuxTypes logs servers whose selinux_type the loaded
