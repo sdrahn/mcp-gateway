@@ -11,7 +11,13 @@ the connector that relays to it).
 ## Registering a server
 
 Create one file per server in `/etc/mcp-gateway/servers.d/` (packages
-install theirs to `/usr/share/mcp-gateway/servers.d/`), and check it.
+install theirs to `/usr/share/mcp-gateway/servers.d/`, and their programs
+to `/usr/libexec/mcp-servers/`), and check it. A server that is not part
+of a package (your own, or from a third party) is registered only by such
+a file in `/etc/mcp-gateway/servers.d/`; installing its program does not
+register it. The example below uses a program `mcp-git` that does not
+exist: replace the path with that of the server you installed. The file
+server `fs` of the package `mcp-gateway-fs-server` is registered already.
 The running gateway picks it up when the file is written (chapter 3,
 "Changing the configuration while the gateway runs"):
 

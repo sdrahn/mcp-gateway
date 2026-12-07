@@ -245,7 +245,7 @@ Summary:        systemd-mcp behind mcp-gateway
 Group:          System/Management
 BuildArch:      noarch
 Requires:       %{name} = %{version}
-Recommends:     systemd-mcp
+Recommends:     mcp-server-systemd
 # systemd-mcp offers get_man_page (in the roles) only if man is installed.
 Recommends:     man
 %sysusers_requires

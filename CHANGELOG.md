@@ -7,6 +7,28 @@ minor release (with a warning) and removed in the next.
 
 ## Unreleased
 
+### Changed
+
+- `mcp-gateway-profile-systemd` recommends `mcp-server-systemd`, the
+  package of the program `systemd-mcp`, instead of `systemd-mcp`; the
+  user guide installs it by that name (chapters 2, 10 and 13) (#495).
+
+### Fixed
+
+- User guide, quick start: it registered a server `mcp-git` that does
+  not exist. It installs `mcp-gateway-fs-server` and uses its server
+  `fs`, which its package registers, and says where packaged servers
+  live and that a server of one's own is registered only by a file in
+  `/etc/mcp-gateway/servers.d/` (also chapter 4) (#495).
+- User guide, chapter 2 and quick start: the group `dev`, which the
+  shipped role data binds to `developer`, is created if missing before
+  a user is added to it (#495).
+- User guide, chapter 8: `cockpit` is installed with
+  `mcp-gateway-cockpit`, which requires only `cockpit-bridge`; without
+  it `cockpit.socket` does not exist (#495).
+- User guide, chapter 10: a server program the doctor does not find
+  may belong to a package that a setup package only recommends (#495).
+
 ## v2.1.2 — 2026-11-29
 
 A fix for 2.1.1: signing in to the approval page and the console with

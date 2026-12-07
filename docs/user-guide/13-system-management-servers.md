@@ -49,7 +49,7 @@ server setups"), and where needed an account (`mcp-sysmgmt`, for snapper
 itself is only recommended, since it may come from elsewhere.
 
 ```bash
-zypper install mcp-gateway-profile-systemd systemd-mcp
+zypper install mcp-gateway-profile-systemd mcp-server-systemd   # the package of the program systemd-mcp
 systemctl reload mcp-gateway.service         # or wait 10 s: reads the new definition
 ```
 
