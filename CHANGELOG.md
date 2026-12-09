@@ -80,6 +80,9 @@ minor release (with a warning) and removed in the next.
 
 ### Fixed
 
+- The gateway's AppArmor profile ran `mcp-landlock` unconfined (`Ux`),
+  for development mode, which let the gateway leave its profile: in
+  development mode its instances now run in `mcp-server-generic` (#503).
 - `mcp-gateway-admin doctor`'s "SELinux types" check and chapter 10 named
   the deprecated key `selinux_type`; they name `confinement.selinux`
   (#500).

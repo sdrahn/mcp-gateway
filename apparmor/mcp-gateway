@@ -72,8 +72,9 @@ profile mcp-gateway /usr/bin/mcp-gateway flags=(attach_disconnected,mediate_dele
   /sys/kernel/security/lsm r,
 
   # Instances in development mode (supervisor.mode: exec) run as its
-  # children, unconfined by AppArmor as they are by SELinux there.
-  /usr/{lib,libexec}/mcp-gateway/mcp-landlock Ux,
+  # children, through mcp-landlock: in the generic server profile, never
+  # unconfined, which would let the gateway leave its own (#503).
+  /usr/{lib,libexec}/mcp-gateway/mcp-landlock Px -> mcp-server-generic,
 
   include if exists <local/mcp-gateway>
 }
