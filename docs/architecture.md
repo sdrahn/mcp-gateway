@@ -3484,6 +3484,9 @@ systemd/                  # mcp-gateway.service, mcp-gateway.socket, mcp-opa.ser
 packaging/                # OBS/RPM (suse/), sysusers, polkit, file server definition
 profiles/                 # server setups (mcp-gateway-profile-*)
 test/compat/              # previous minor release's configuration (D10)
+test/tools/               # tests of tools/changelog and tools/check-release
+tools/                    # changelog, check-release, check-tree, … (CI and releases)
+changes.d/                # the changelog entries since the last release (tools/changelog)
 docs/
 ```
 
