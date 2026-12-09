@@ -859,9 +859,11 @@ const (
 var (
 	backendName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 	selinuxType = regexp.MustCompile(`^mcpsrv_[a-z0-9_]+_t$`)
-	// apparmorProfile is what a server's profile may be called: a name,
-	// not an attachment path.
-	apparmorProfile = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
+	// apparmorProfile is what a server's profile may be called: a
+	// server's profile (mcp-server-*), as selinuxType is a server's
+	// domain, never the gateway's (mcp-gateway), OPA's, unconfined or
+	// another of the host's (#502).
+	apparmorProfile = regexp.MustCompile(`^mcp-server-[a-z0-9-]{1,52}$`)
 )
 
 // LoadGateway reads and validates the gateway configuration at path.
