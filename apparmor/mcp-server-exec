@@ -9,6 +9,7 @@ include <tunables/global>
 
 profile mcp-server-exec flags=(attach_disconnected,mediate_deleted) {
   include <abstractions/mcp-server>
+  include <abstractions/mcp-server-etc>
 
   /usr/{lib,libexec}/mcp-servers/mcp-server-exec mrix,
 

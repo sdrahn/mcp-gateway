@@ -1,0 +1,9 @@
+# The system's configuration, for a server whose file permissions still
+# apply: every server profile but those with a capability that overrides
+# them on reads (mcp-server-storage: dac_read_search), which would read
+# the host's secrets kept in /etc otherwise (SSH host keys, keytabs,
+# repository and registration credentials; #504). SELinux gives those
+# files types of their own.
+
+  /etc/** r,
+  deny /etc/{shadow,gshadow}* r,

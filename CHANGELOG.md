@@ -80,6 +80,12 @@ minor release (with a warning) and removed in the next.
 
 ### Fixed
 
+- AppArmor: `mcp-server-storage`, which reads with
+  `CAP_DAC_READ_SEARCH`, could read every file in `/etc`, the host's
+  secrets among them (SSH host keys, keytabs, repository and registration
+  credentials). Reading `/etc` moved from `abstractions/mcp-server` into
+  `abstractions/mcp-server-etc`, which every server profile but
+  `mcp-server-storage` includes (#504).
 - `mcp-gateway-admin doctor`'s "SELinux types" check and chapter 10 named
   the deprecated key `selinux_type`; they name `confinement.selinux`
   (#500).

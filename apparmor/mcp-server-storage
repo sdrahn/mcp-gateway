@@ -11,6 +11,9 @@ include <tunables/global>
 profile mcp-server-storage flags=(attach_disconnected,mediate_deleted) {
   include <abstractions/mcp-server>
   include <abstractions/mcp-server-no-gateway-etc>
+  # Not abstractions/mcp-server-etc: with dac_read_search it would read
+  # every file in /etc, the host's secrets among them (#504). It reads
+  # nothing there but what abstractions/base allows.
 
   /usr/{lib,libexec}/mcp-servers/mcp-server-storage mrix,
 

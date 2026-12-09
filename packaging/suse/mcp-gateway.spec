@@ -568,6 +568,7 @@ fi
 # additions go to local/, which the profiles include.
 %config %{_sysconfdir}/apparmor.d/mcp-*
 %config %{_sysconfdir}/apparmor.d/abstractions/mcp-server
+%config %{_sysconfdir}/apparmor.d/abstractions/mcp-server-etc
 %config %{_sysconfdir}/apparmor.d/abstractions/mcp-server-no-gateway-etc
 %config(noreplace) %{_sysconfdir}/apparmor.d/local/mcp-server-exec
 
