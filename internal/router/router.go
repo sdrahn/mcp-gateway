@@ -528,7 +528,13 @@ func (r *Router) ServeClient(ctx context.Context, client jsonrpc.MessageConn, p 
 		refuse(client, first, err.Error())
 		return
 	}
-	log.Info("session started", "aggregated", ep.aggregated, "servers", ep.order, "selinux", p.SELinux)
+	attrs := []any{"aggregated", ep.aggregated, "servers", ep.order, "selinux", p.SELinux}
+	if l := p.SecurityLabel; l != nil {
+		// The client's label on any host (on one with AppArmor, selinux
+		// is empty; #502).
+		attrs = append(attrs, "security_module", l.Module, "security_label", l.Label)
+	}
+	log.Info("session started", attrs...)
 	err = s.Run(ctx, first)
 	log.Info("session ended", "err", err)
 }
