@@ -28,7 +28,9 @@ of rules.
   - The first commit of a release branch points `packaging/suse/_service`
     at it.
   - The pull request that releases X.Y.Z sets the spec's `Version` and
-    the `CHANGELOG.md` heading.
+    writes its `CHANGELOG.md` section (`tools/changelog release
+    vX.Y.Z`). The pull request after it brings that section to `main`
+    (`tools/changelog adopt vX.Y.Z`).
   - `tools/check-release vX.Y.Z` must pass on it before the tag.
 
 ## Working next to others
@@ -135,5 +137,7 @@ their changes apart.
 - Packaging for SLES 16 and Leap 16 is in `packaging/suse`. A new
   installed file needs an entry in the spec's file list, and two
   packages never ship the same file (`tools/check-packaged-twice`).
-- A change that users notice gets a changelog entry under `Unreleased`,
-  the way the top of `CHANGELOG.md` says.
+- A change that users notice gets a changelog entry: a file of its own
+  in `changes.d/` (`changes.d/README.md`), never an edit of
+  `CHANGELOG.md`. A fix for a release branch writes it on `main` and
+  takes it along unchanged.
