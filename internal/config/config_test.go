@@ -974,6 +974,10 @@ func TestLoadBackendsConfinement(t *testing.T) {
 		"confinement:\n  selinux: s_t\n":                                  "confinement.selinux:",
 		"confinement:\n  apparmor: /usr/bin/s\n":                          "confinement.apparmor:",
 		"confinement:\n  apparmor: Mcp\n":                                 "confinement.apparmor:",
+		"confinement:\n  apparmor: mcp-gateway\n":                         "confinement.apparmor:",
+		"confinement:\n  apparmor: mcp-opa\n":                             "confinement.apparmor:",
+		"confinement:\n  apparmor: unconfined\n":                          "confinement.apparmor:",
+		"confinement:\n  apparmor: mcp-server-\n":                         "confinement.apparmor:",
 		"confinement:\n  smack: x\n":                                      "field smack not found",
 	} {
 		if _, err := load(def); err == nil || !strings.Contains(err.Error(), want) {
