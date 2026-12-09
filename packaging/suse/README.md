@@ -56,9 +56,14 @@ osc vc -m "Update to ${tag#v}"
 osc commit
 ```
 
+The release's CHANGELOG.md section is written on the release branch,
+in the commit that sets the spec's `Version`: `tools/changelog release
+vX.Y.Z` collects the entries in `changes.d/` (`changes.d/README.md`)
+into it and removes them.
+
 Before tagging, check the release branch: `tools/check-release vX.Y.Z`
 (the spec's `Version`, the first CHANGELOG.md section and `_service` must
-name the release; a minor release X.Y.0 must carry the snapshot of the
+name the release, and `changes.d` must hold no entry left; a minor release X.Y.0 must carry the snapshot of the
 minor release before it in `test/compat`; and the tree must hold no
 binary file and nothing over 1 MiB, `tools/check-tree`, which CI runs on
 every change). The Release workflow runs the same check before it
@@ -67,7 +72,8 @@ downloads the files again and checks them against `SHA256SUMS` and `git
 archive` of the tag.
 
 After every release X.Y.Z, the change that brings its CHANGELOG.md
-section to main (as for 2.1.1, #482) also moves the k3s tutorial
+section to main (`tools/changelog adopt vX.Y.Z`, which also removes the
+entries the release took from `changes.d`) also moves the k3s tutorial
 (`docs/user-guide/18-k3s-podman.md`) to it: the gateway's image tag, the
 sources it downloads and the chart's path. The tutorial's image is the
 one OBS builds from the packages, and OBS publishes the latest build
