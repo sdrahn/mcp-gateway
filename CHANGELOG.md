@@ -5,110 +5,11 @@ All notable changes to mcp-gateway. Versions follow
 role data and APIs change compatibly: what goes away is deprecated in one
 minor release (with a warning) and removed in the next.
 
-## Unreleased
-
-### Added
-
-- AppArmor profiles for the servers' instances (`apparmor/`):
-  `mcp-server-generic`, `-http` (the connector of servers defined with
-  `url`), `-oauth` (the sign-in helper), `-fs`, `-exec` (each command in
-  a child profile of its own, in `local/mcp-server-exec`), `-restarts`,
-  `-storage` and `-systemd`, written from their SELinux domains, which
-  deny and log a server's access to the gateway's configuration, state
-  and sockets; `make apparmor-check` compiles them. On a host with AppArmor whose
-  profiles are loaded, the gateway starts each instance in its server's
-  `confinement.apparmor` (`AppArmorProfile=`), logs the servers whose
-  profile is missing, and needs Landlock and checks ports as said below.
-  Without them, a host with AppArmor runs as before, and the gateway
-  warns (D26, #496).
-- SLES 15 SP7 packages, confined with AppArmor: the spec builds
-  `mcp-gateway-apparmor` there (the profiles of the gateway, OPA and the
-  servers in `/etc/apparmor.d`, loaded on installation; `make
-  install-apparmor`) instead of `mcp-gateway-selinux`, no Cockpit page,
-  no functional tests and, of the server setups, systemd-mcp's only. The
-  units start the gateway and OPA in their profiles (`AppArmorProfile=`,
-  ignored where they are not loaded); the gateway, which may not read the
-  list of loaded profiles, knows them loaded by running in its own. As
-  systemd 254 names no unit to
-  polkit when a transient unit starts, SLES 15 gets
-  `50-mcp-gateway-sle15.rules`, which lets the gateway's account make the
-  manage-units requests that name no unit. The CI builds the packages on
-  the SP7 base container and runs the gateway with them under AppArmor
-  and Landlock (D26, #496).
-- `servers.http_ports` in `gateway.yaml`. On a host with AppArmor,
-  whose profiles name no ports, the gateway checks the ports of servers
-  defined with `url` itself, as SELinux's policy bounds them elsewhere:
-  80 and 443, for a `proxy` also the proxy ports SELinux allows (3128,
-  3401, 4827, 8080, 8118, 8123, 10001 to 10010), and those the key adds.
-  A definition with another port is refused (`--check`, start, reload),
-  and so is a sign-in step to one. On a host with SELinux the key is
-  ignored, with a warning (D26, #496).
-- The policy input names a local client's label with its security
-  module: `input.principal.security_label`, `{"module": "selinux",
-  "label": "<context>"}` or, on a host with AppArmor,
-  `{"module": "apparmor", "label": "<profile> (<mode>)"}`. It is also
-  in the approvals, reviews and events of the control API.
-  `input.principal.selinux` stays, but only on a host with SELinux: on
-  one with AppArmor it was the AppArmor label, and is now empty
-  (D26, #496).
-
-### Changed
-
-- On a host with AppArmor, where Landlock keeps the instances of a
-  server apart, an instance of a definition with `landlock` does not
-  start on a kernel without Landlock (`required` or not; a kernel that
-  applies part of the rules is enough). `mcp-gateway-admin doctor`'s
-  `landlock` check fails for such definitions there, and warns about a
-  kernel without Landlock even when no definition asks for it. Hosts
-  with SELinux are unchanged (D26, #496).
-- Server definitions name their confinement per security module:
-  `confinement.selinux` (the SELinux domain, as `selinux_type` did) and
-  `confinement.apparmor` (the AppArmor profile, for hosts with AppArmor;
-  not used yet). `selinux_type` is deprecated: it is still read as
-  `confinement.selinux`, with a warning, and goes in the next minor
-  release; a definition that sets both is refused. The shipped
-  definitions use `confinement`, and `mcp-gateway-admin profile` drafts
-  it (D26, #496).
-- The gateway's log line at start names the security module that
-  confines the instances (`security_module=selinux`, `apparmor` or
-  `none`) instead of `selinux=true` or `false`. A host with AppArmor runs
-  its instances in systemd's sandbox only, as before: the servers'
-  AppArmor profiles are not there yet (D26, #496).
-- `mcp-gateway-profile-systemd` recommends `mcp-server-systemd`, the
-  package of the program `systemd-mcp`, instead of `systemd-mcp`; the
-  user guide installs it by that name (chapters 2, 10 and 13) (#495).
-
-### Fixed
-
-- AppArmor: `mcp-server-storage`, which reads with
-  `CAP_DAC_READ_SEARCH`, could read every file in `/etc`, the host's
-  secrets among them (SSH host keys, keytabs, repository and registration
-  credentials). Reading `/etc` moved from `abstractions/mcp-server` into
-  `abstractions/mcp-server-etc`, which every server profile but
-  `mcp-server-storage` includes (#504).
-- `confinement.apparmor` must name a server's profile,
-  `mcp-server-<name>`: it accepted any profile, the gateway's own
-  (`mcp-gateway`, with its state and sockets), OPA's and `unconfined`
-  among them, unlike `confinement.selinux`, which must be a server's
-  domain. The log line of a session's start also names the client's
-  security label and module (`security_label`, `security_module`), which
-  `selinux` leaves empty on a host with AppArmor (#502).
-- `mcp-gateway-admin doctor`'s "SELinux types" check and chapter 10 named
-  the deprecated key `selinux_type`; they name `confinement.selinux`
-  (#500).
-- User guide, quick start: it registered a server `mcp-git` that does
-  not exist. It installs `mcp-gateway-fs-server` and uses its server
-  `fs`, which its package registers, and says where packaged servers
-  live and that a server of one's own is registered only by a file in
-  `/etc/mcp-gateway/servers.d/` (also chapter 4) (#495).
-- User guide, chapter 2 and quick start: the group `dev`, which the
-  shipped role data binds to `developer`, is created if missing before
-  a user is added to it (#495).
-- User guide, chapter 8: `cockpit` is installed with
-  `mcp-gateway-cockpit`, which requires only `cockpit-bridge`; without
-  it `cockpit.socket` does not exist (#495).
-- User guide, chapter 10: a server program the doctor does not find
-  may belong to a package that a setup package only recommends (#495).
+The changes since the last release are not in this file: each is a
+file in `changes.d/` ([changes.d/README.md](changes.d/README.md)),
+added by the pull request that makes the change. `tools/changelog show`
+prints them as the next release's section; a release writes them here.
+The sections below are released and stay as they are.
 
 ## v2.1.2 — 2026-11-29
 
