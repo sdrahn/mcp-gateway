@@ -80,6 +80,9 @@ minor release (with a warning) and removed in the next.
 
 ### Fixed
 
+- `mcp-gateway-admin doctor`'s "SELinux types" check and chapter 10 named
+  the deprecated key `selinux_type`; they name `confinement.selinux`
+  (#500).
 - User guide, quick start: it registered a server `mcp-git` that does
   not exist. It installs `mcp-gateway-fs-server` and uses its server
   `fs`, which its package registers, and says where packaged servers

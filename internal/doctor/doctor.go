@@ -1108,7 +1108,7 @@ func readShellVars(path string) (map[string]string, error) {
 }
 
 // SELinuxTypes checks that the loaded policy knows each server's
-// selinux_type (valid: supervisor.ContextValid). A server whose type it
+// confinement.selinux (valid: supervisor.ContextValid). A server whose type it
 // does not know cannot start, also in permissive mode; the usual cause
 // is a server definition installed without its SELinux module.
 func SELinuxTypes(backends map[string]*config.Backend, valid func(string) (bool, error)) []Result {
@@ -1117,7 +1117,7 @@ func SELinuxTypes(backends map[string]*config.Backend, valid func(string) (bool,
 		return []Result{{Check: "SELinux types", Status: Skip, Summary: "checking contexts: " + err.Error()}}
 	}
 	if len(missing) == 0 {
-		return []Result{{Check: "SELinux types", Status: OK, Summary: "the loaded policy knows every server's selinux_type"}}
+		return []Result{{Check: "SELinux types", Status: OK, Summary: "the loaded policy knows every server's confinement.selinux"}}
 	}
 	var out []Result
 	for _, t := range sortedKeys(missing) {
