@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -93,6 +94,39 @@ type options struct {
 	caPEM        []byte   // -ca-file: CA certificates besides the system's
 }
 
+// sameOrigin is the client's redirect policy: it follows a redirect
+// within the endpoint's origin (scheme, host and port) only. Where the
+// gateway checks the server's port itself (AppArmor, D26) the instance's
+// IP allowlist keeps the host but not the port, so a redirect could
+// otherwise lead the connector to any port of the server's host, or of
+// the local host for a local server (#505).
+func sameOrigin(endpoint *url.URL) func(*http.Request, []*http.Request) error {
+	want := origin(endpoint)
+	return func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		if got := origin(req.URL); got != want {
+			return fmt.Errorf("redirect to %s refused: only within %s", got, want)
+		}
+		return nil
+	}
+}
+
+// origin is u's scheme, host and port, with the scheme's default port.
+func origin(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		switch u.Scheme {
+		case "http":
+			port = "80"
+		case "https":
+			port = "443"
+		}
+	}
+	return u.Scheme + "://" + net.JoinHostPort(strings.ToLower(u.Hostname()), port)
+}
+
 func newConnector(endpoint string, o options) (*connector, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Host == "" {
@@ -147,7 +181,7 @@ func newConnector(endpoint string, o options) (*connector, error) {
 		signIn:    o.signIn,
 		endpoint:  endpoint,
 		headers:   h,
-		client:    &http.Client{Transport: transport},
+		client:    &http.Client{Transport: transport, CheckRedirect: sameOrigin(u)},
 		log:       slog.New(slog.DiscardHandler),
 		fatal:     make(chan error, 1),
 		stopped:   make(chan struct{}),

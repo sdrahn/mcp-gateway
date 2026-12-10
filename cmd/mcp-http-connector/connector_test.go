@@ -10,10 +10,12 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -494,5 +496,57 @@ func TestConnectorCAFileAndClusterHTTP(t *testing.T) {
 	}
 	if _, err := newConnector("http://mcp.example.com/mcp", options{}); err == nil {
 		t.Error("http:// to another host accepted")
+	}
+}
+
+// The connector follows a redirect within the endpoint's origin only: a
+// redirect to another port (or host) is refused, and the other server
+// never gets the request (#505).
+func TestConnectorRedirectsSameOriginOnly(t *testing.T) {
+	var reached atomic.Bool
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached.Store(true)
+		_, _ = io.WriteString(w, "other")
+	}))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/away":
+			http.Redirect(w, r, other.URL+"/x", http.StatusTemporaryRedirect)
+		case "/here":
+			http.Redirect(w, r, "/mcp", http.StatusTemporaryRedirect)
+		default:
+			_, _ = io.WriteString(w, "mcp")
+		}
+	}))
+	defer srv.Close()
+	c, err := newConnector(srv.URL+"/mcp", options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.client.Get(srv.URL + "/away"); err == nil || !strings.Contains(err.Error(), "refused") {
+		t.Errorf("redirect to another port: %v", err)
+	}
+	if reached.Load() {
+		t.Error("the other server got the request")
+	}
+	resp, err := c.client.Get(srv.URL + "/here")
+	if err != nil {
+		t.Fatalf("redirect within the origin: %v", err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if string(b) != "mcp" {
+		t.Errorf("redirect within the origin: %q", b)
+	}
+	for _, tc := range []struct{ a, b string }{
+		{"https://h/x", "https://H:443/y"},
+		{"http://h/x", "http://h:80/y"},
+	} {
+		ua, _ := url.Parse(tc.a)
+		ub, _ := url.Parse(tc.b)
+		if origin(ua) != origin(ub) {
+			t.Errorf("origin(%s) %s != origin(%s) %s", tc.a, origin(ua), tc.b, origin(ub))
+		}
 	}
 }
