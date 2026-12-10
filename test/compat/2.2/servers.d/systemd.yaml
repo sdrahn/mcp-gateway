@@ -7,7 +7,9 @@ version: 1
 name: systemd
 command: ["/usr/bin/systemd-mcp"]
 run_as: mcp-sysmgmt
-selinux_type: mcpsrv_systemd_t
+confinement:
+  selinux: mcpsrv_systemd_t
+  apparmor: mcp-server-systemd
 # Landlock (a second wall, chapter 4): besides the system's configuration
 # and programs, it reads the journal and the logs, systemd's runtime
 # state and man's cache; it changes units over D-Bus, which Landlock

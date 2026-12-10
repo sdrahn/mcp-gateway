@@ -35,7 +35,7 @@ what container mode refuses.
   SLES 16's BCI-Micro:
 
   ```bash
-  make image IMAGE=registry.example.com/mcp-gateway:2.1.0 CONTAINER=podman
+  make image IMAGE=registry.example.com/mcp-gateway:2.2.0 CONTAINER=podman
   ```
 
 - An identity provider for agents and people (chapter 5, "Remote
@@ -94,7 +94,7 @@ renderer name the same image. Then start it:
 
 ```bash
 cp deploy/podman/mcp-gateway.yaml /etc/containers/systemd/mcp-gateway.yaml
-sed -i 's|registry.example.com/mcp-gateway:2.1.0|registry.mycorp.example/mcp-gateway:2.1.0|' \
+sed -i 's|registry.example.com/mcp-gateway:2.2.0|registry.mycorp.example/mcp-gateway:2.2.0|' \
     /etc/containers/systemd/mcp-gateway.yaml     # your image
 podman kube play --replace /etc/containers/systemd/mcp-gateway.yaml
 ```
@@ -204,7 +204,7 @@ Compose, from the same configuration directory (step 1):
 
 ```bash
 cd deploy/docker
-MCP_GATEWAY_IMAGE=registry.mycorp.example/mcp-gateway:2.1.0 docker compose up -d
+MCP_GATEWAY_IMAGE=registry.mycorp.example/mcp-gateway:2.2.0 docker compose up -d
 curl -s 127.0.0.1:9464/readyz
 docker compose exec gateway mcp-gateway-admin doctor --config /etc/mcp-gateway/config/gateway.yaml
 ```

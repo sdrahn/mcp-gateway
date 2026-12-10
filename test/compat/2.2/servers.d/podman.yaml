@@ -11,7 +11,8 @@ name: podman
 # sandbox, which rootless Podman cannot work in.
 command: ["/usr/bin/podman-mcp-server", "--podman-impl=api"]
 run_as: principal
-selinux_type: mcpsrv_podman_t
+confinement:
+  selinux: mcpsrv_podman_t
 # The user's runtime directory, as in the user's session: the Podman
 # bindings take the user's registry credentials from
 # $XDG_RUNTIME_DIR/containers/auth.json (where podman login writes them),
