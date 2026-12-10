@@ -23,7 +23,7 @@ Building needs no root.
 ```bash
 zypper install go make podman git
 git clone https://github.com/sdrahn/mcp-gateway && cd mcp-gateway
-make image CONTAINER=podman IMAGE=registry.example.com/mcp-gateway:2.1.0
+make image CONTAINER=podman IMAGE=registry.example.com/mcp-gateway:2.2.0
 ```
 
 | Variable | Default | Meaning |
@@ -84,10 +84,10 @@ Tag the release's version, and the minor version for those who follow
 fixes, then push:
 
 ```bash
-make image CONTAINER=podman IMAGE=registry.example.com/mcp-gateway:2.1.0
-podman tag registry.example.com/mcp-gateway:2.1.0 registry.example.com/mcp-gateway:2.1
-podman push registry.example.com/mcp-gateway:2.1.0
-podman push registry.example.com/mcp-gateway:2.1
+make image CONTAINER=podman IMAGE=registry.example.com/mcp-gateway:2.2.0
+podman tag registry.example.com/mcp-gateway:2.2.0 registry.example.com/mcp-gateway:2.2
+podman push registry.example.com/mcp-gateway:2.2.0
+podman push registry.example.com/mcp-gateway:2.2
 ```
 
 The manifests, the chart, the Podman pod and the Compose file name the
@@ -166,7 +166,7 @@ a project such as `home:sdrahn:testing`, whose repository
    - It tags `sdrahn/mcp-gateway` as `latest`, `%PKG_VERSION%` and
      `%PKG_VERSION%-%RELEASE%`, and names the built file after
      `%PKG_VERSION%` (`#!BuildVersion`), e.g.
-     `sdrahn-mcp-gateway-2.1.0.x86_64-4.1.tar`. `_service` fills these
+     `sdrahn-mcp-gateway-2.2.0.x86_64-4.1.tar`. `_service` fills these
      in at build time: `replace_using_package_version` puts the version
      of `mcp-gateway-container` into `%PKG_VERSION%`, and
      `kiwi_metainfo_helper` replaces `%RELEASE%` (OBS's build counter),

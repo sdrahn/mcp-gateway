@@ -8,10 +8,10 @@
 #   /etc/mcp-gateway-pod/rbac/           the role data (data.yaml)
 #   /etc/mcp-gateway-pod/tls/            tls.crt and tls.key
 #
-#   MCP_GATEWAY_IMAGE=registry.example.com/mcp-gateway:2.1.0 docker compose up -d
+#   MCP_GATEWAY_IMAGE=registry.example.com/mcp-gateway:2.2.0 docker compose up -d
 name: mcp-gateway
 
-x-image: &image ${MCP_GATEWAY_IMAGE:-registry.example.com/mcp-gateway:2.1.0}
+x-image: &image ${MCP_GATEWAY_IMAGE:-registry.example.com/mcp-gateway:2.2.0}
 x-restricted: &restricted
   read_only: true
   cap_drop: [ALL]
