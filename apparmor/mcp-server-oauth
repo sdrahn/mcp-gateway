@@ -8,6 +8,7 @@ include <tunables/global>
 
 profile mcp-server-oauth flags=(attach_disconnected,mediate_deleted) {
   include <abstractions/mcp-server>
+  include <abstractions/mcp-server-etc>
   include <abstractions/mcp-server-no-gateway-etc>
 
   /usr/{lib,libexec}/mcp-gateway/mcp-oauth-helper mrix,
