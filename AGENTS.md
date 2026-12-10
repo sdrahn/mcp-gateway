@@ -120,8 +120,7 @@ their changes apart.
   They change the system they run on and refuse to start without
   `--disposable`.
 - In Kubernetes, `test/kind/run.sh` runs the manifests and the chart
-  in kind. `test/k3s-tutorial` runs the user guide's chapter 18 as
-  written.
+  in kind.
 
 ## Where things are
 

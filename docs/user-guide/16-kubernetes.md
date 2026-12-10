@@ -9,9 +9,7 @@ cluster to an agent's first call and an operator's approval, and then
 covers the image, the manifests, agents that authenticate with the
 cluster's ServiceAccount tokens, servers in the cluster, and
 configuration from ConfigMaps. The same containers on
-one host, with Podman or Docker, are chapter 17; a demo of this
-chapter's layout on one SLES 16 or SL Micro 6.2 host, k3s in a Podman
-pod with Keycloak and the gateway in it, is chapter 18.
+one host, with Podman or Docker, are chapter 17.
 
 *Status: container mode serves servers that speak HTTP, and with the
 Kubernetes launcher servers that speak stdio, each instance in a pod of

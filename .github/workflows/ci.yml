@@ -59,18 +59,6 @@ jobs:
         env:
           DEPLOY: ${{ matrix.deploy }}
 
-  # The tutorial of docs/user-guide/18-k3s-podman.md, run as written:
-  # k3s in a Podman pod, Keycloak and the gateway's published image in it,
-  # an agent's calls, and an operator's approval in the console
-  # (test/k3s-tutorial: its marked code blocks, in order).
-  k3s-tutorial:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-      - run: podman --version
-      - run: sudo test/k3s-tutorial/run.sh
-
   # Client compatibility (roadmap step 15): MCP client libraries as agents
   # use them, against the gateway over the local socket and HTTPS
   # (e2e/clients_test.go, test/clients).
