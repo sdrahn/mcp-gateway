@@ -36,13 +36,17 @@ func NewLauncher(log *slog.Logger, s config.Supervisor) (Launcher, error) {
 				break
 			}
 			module = Unconfined{Module: name}
-			log.Warn("supervisor mode systemd: AppArmor without the gateway's profiles; instances run in systemd's sandbox only: install mcp-gateway-apparmor",
-				"security_module", name, "err", err)
+			privileged := "privileged servers do not start (supervisor.allow_unconfined_privileged)"
+			if s.AllowUnconfinedPrivileged {
+				privileged = "privileged servers run as root in it (supervisor.allow_unconfined_privileged)"
+			}
+			log.Warn("supervisor mode systemd: AppArmor without the gateway's profiles; instances run in systemd's sandbox only, "+
+				privileged+": install mcp-gateway-apparmor", "security_module", name, "err", err)
 		default:
 			module = Unconfined{Module: name}
 			log.Info("supervisor mode systemd", "security_module", name)
 		}
-		return &Systemd{Log: log, Module: module}, nil
+		return &Systemd{Log: log, Module: module, AllowUnconfinedPrivileged: s.AllowUnconfinedPrivileged}, nil
 	}
 	return nil, fmt.Errorf("unknown supervisor mode %q", s.Mode)
 }

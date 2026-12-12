@@ -39,6 +39,9 @@ type Systemd struct {
 	Log *slog.Logger
 	// Module confines the instances; nil is Unconfined.
 	Module Module
+	// AllowUnconfinedPrivileged: privileged servers start where
+	// UnconfinedPrivileged refuses them (supervisor.allow_unconfined_privileged).
+	AllowUnconfinedPrivileged bool
 
 	mu   sync.Mutex
 	conn *sddbus.Conn
@@ -290,6 +293,10 @@ func privateNetwork(b *config.Backend) bool {
 func (s *Systemd) Start(ctx context.Context, b *config.Backend, p principal.Principal, id string) (Instance, error) {
 	if err := CheckUser(b, p); err != nil {
 		return nil, err
+	}
+	if b.Privileged && UnconfinedPrivileged(s.module()) && !s.AllowUnconfinedPrivileged {
+		return nil, fmt.Errorf("%s is privileged, and AppArmor here lacks the gateway's profiles that would confine it: "+
+			"install mcp-gateway-apparmor (or set supervisor.allow_unconfined_privileged: true to run it as root in systemd's sandbox only)", b.Name)
 	}
 	// Fails early when systemd cannot be reached at all.
 	_, err := s.bus(ctx)

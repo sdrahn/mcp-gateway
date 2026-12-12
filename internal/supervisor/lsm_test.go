@@ -1,11 +1,13 @@
 package supervisor
 
 import (
+	"context"
 	"io/fs"
 	"strings"
 	"testing"
 
 	"github.com/sdrahn/mcp-gateway/internal/config"
+	"github.com/sdrahn/mcp-gateway/internal/principal"
 )
 
 // supervisor.selinux and the module the host enforces choose the module.
@@ -137,5 +139,36 @@ func TestAppArmorProfilesLoaded(t *testing.T) {
 	missing := MissingAppArmorProfiles(backends, map[string]string{"mcp-server-fs": "enforce"})
 	if len(missing) != 1 || strings.Join(missing["mcp-server-x"], ",") != "a,b" {
 		t.Errorf("missing %v", missing)
+	}
+}
+
+// A privileged server does not start where AppArmor lacks the gateway's
+// profiles, unless supervisor.allow_unconfined_privileged says so; a
+// host without a module, or with SELinux off, starts it as before (#523).
+func TestUnconfinedPrivileged(t *testing.T) {
+	if !UnconfinedPrivileged(Unconfined{Module: ModuleAppArmor}) {
+		t.Error("AppArmor without profiles")
+	}
+	for _, m := range []Module{Unconfined{}, Unconfined{Module: ModuleNone}, AppArmor{}, &SELinux{}} {
+		if UnconfinedPrivileged(m) {
+			t.Errorf("%T %+v", m, m)
+		}
+	}
+	zypp := &config.Backend{Name: "zypp", Privileged: true, RunAs: "root", Command: []string{"/usr/bin/mcp-server-zypp"}}
+	s := &Systemd{Module: Unconfined{Module: ModuleAppArmor}}
+	_, err := s.Start(context.Background(), zypp, principal.Principal{Sub: "alice"}, "x")
+	if err == nil || !strings.Contains(err.Error(), "zypp is privileged") || !strings.Contains(err.Error(), "supervisor.allow_unconfined_privileged") {
+		t.Errorf("refused: %v", err)
+	}
+	// Allowed, or not privileged: past the check (to systemd, which a
+	// test has not: another error).
+	s.AllowUnconfinedPrivileged = true
+	if _, err := s.Start(context.Background(), zypp, principal.Principal{Sub: "alice"}, "x"); err != nil && strings.Contains(err.Error(), "is privileged") {
+		t.Errorf("allowed: %v", err)
+	}
+	s.AllowUnconfinedPrivileged = false
+	plain := &config.Backend{Name: "fs", Command: []string{"/usr/libexec/mcp-servers/mcp-server-fs"}}
+	if _, err := s.Start(context.Background(), plain, principal.Principal{Sub: "alice"}, "x"); err != nil && strings.Contains(err.Error(), "is privileged") {
+		t.Errorf("not privileged: %v", err)
 	}
 }

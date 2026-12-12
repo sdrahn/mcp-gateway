@@ -479,6 +479,7 @@ supervisor:
   warm_up: false
   mcs_range: c768.c1023
   mcs_avoid: auto
+  allow_unconfined_privileged: false
 ```
 
 | Key | Default | Meaning |
@@ -490,6 +491,7 @@ supervisor:
 | `supervisor.warm_up` | `false` | start every server's shared discovery instance when the gateway starts (and those of servers a reload adds or changes) and fill their lists in the background, so that the first listing does not wait for them; for small hosts, with a longer `idle_timeout` (chapter 14, "Tuning") |
 | `supervisor.mcs_range` | `c768.c1023` | the MCS categories instances get their pairs from (at least 8 categories within `c0.c1023`); see chapter 9 on coordinating with libvirt |
 | `supervisor.mcs_avoid` | `auto` | skip category pairs held by running containers and virtual machines, and replace an instance whose pair one of them takes later; `off` |
+| `supervisor.allow_unconfined_privileged` | `false` | on a host with AppArmor whose gateway profiles are not loaded (`mcp-gateway-apparmor` not installed, chapter 2), privileged servers do not start, as no profile would confine them: their start fails naming this key. `true` runs them as root in systemd's sandbox only. Hosts with SELinux, also with SELinux turned off, are not affected |
 
 With `supervisor.mode: kubernetes`:
 
