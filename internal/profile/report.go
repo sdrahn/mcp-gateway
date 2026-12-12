@@ -79,29 +79,7 @@ func (r *Report) Write(out io.Writer) error {
 	}
 	fmt.Fprintf(w, "Server %s (%s): %s, %s, %s\n", r.Server, orDash(r.Program), r.Domain.Type, kind, mode)
 
-	fmt.Fprintf(w, "\nCalls (%d):\n", len(r.Calls))
-	for _, o := range r.Calls {
-		args, _ := json.Marshal(o.Args)
-		status := "ok"
-		text := o.Text
-		switch {
-		case o.Err != "":
-			status, text = "failed", o.Err
-		case o.IsError:
-			status = "error"
-		}
-		src := "sample"
-		if o.Given {
-			src = "given"
-		}
-		fmt.Fprintf(w, "  %-6s %s %s (%s args): %s\n", status, o.Tool, args, src, oneLine(text, 100))
-	}
-	if len(r.Calls) == 0 {
-		w.WriteString("  none (no reading tools; give calls with --calls, or --call-all on a throwaway system)\n")
-	}
-	if len(r.Unknown) > 0 {
-		fmt.Fprintf(w, "  not called, the server has no such tool: %s\n", strings.Join(r.Unknown, ", "))
-	}
+	writeCalls(w, r.Calls, r.Unknown)
 
 	sum := Summary(r.Denials)
 	fmt.Fprintf(w, "\nSELinux denials involving %s (%d distinct):\n", r.Domain.Type, len(sum))
@@ -115,24 +93,8 @@ func (r *Report) Write(out io.Writer) error {
 		fmt.Fprintf(w, "  SELINUX_ERR %s\n", trimRecord(e.Text))
 	}
 
-	if l := r.Landlock; l != nil && !r.Verify {
-		fmt.Fprintf(w, "\nLandlock: trees beyond the base the instance had open (%d samples):\n", r.Samples)
-		for _, t := range []struct {
-			key   string
-			trees []string
-		}{{"read", l.Read}, {"write", l.Write}, {"exec", l.Exec}} {
-			if len(t.trees) > 0 {
-				fmt.Fprintf(w, "  %-5s %s\n", t.key, strings.Join(t.trees, " "))
-			}
-		}
-		if len(l.Read)+len(l.Write)+len(l.Exec) == 0 {
-			w.WriteString("  none: the base is enough (landlock: {})\n")
-		}
-		w.WriteString("  Files opened and closed between two samples are missed: run --verify with\n")
-		w.WriteString("  the drafted definition installed, and widen it where the server refuses.\n")
-		if r.HadLandlock {
-			w.WriteString("  The run went without the definition's landlock, which the draft replaces.\n")
-		}
+	if !r.Verify {
+		writeLandlock(w, r.Landlock, r.Samples, r.HadLandlock)
 	}
 
 	if len(r.Hints) > 0 {
@@ -171,6 +133,57 @@ func (r *Report) Write(out io.Writer) error {
 	}
 	_, err := io.WriteString(out, w.String())
 	return err
+}
+
+// writeLandlock says what landlock a run drafted (nil: none).
+func writeLandlock(w *strings.Builder, l *landlock.Rules, samples int, had bool) {
+	if l != nil {
+		fmt.Fprintf(w, "\nLandlock: trees beyond the base the instance had open (%d samples):\n", samples)
+		for _, t := range []struct {
+			key   string
+			trees []string
+		}{{"read", l.Read}, {"write", l.Write}, {"exec", l.Exec}} {
+			if len(t.trees) > 0 {
+				fmt.Fprintf(w, "  %-5s %s\n", t.key, strings.Join(t.trees, " "))
+			}
+		}
+		if len(l.Read)+len(l.Write)+len(l.Exec) == 0 {
+			w.WriteString("  none: the base is enough (landlock: {})\n")
+		}
+		w.WriteString("  Files opened and closed between two samples are missed: run --verify with\n")
+		w.WriteString("  the drafted definition installed, and widen it where the server refuses.\n")
+		if had {
+			w.WriteString("  The run went without the definition's landlock, which the draft replaces.\n")
+		}
+	}
+}
+
+// writeCalls lists the calls a run made, and the tools of the calls file
+// the server does not have.
+func writeCalls(w *strings.Builder, calls []Outcome, unknown []string) {
+	fmt.Fprintf(w, "\nCalls (%d):\n", len(calls))
+	for _, o := range calls {
+		args, _ := json.Marshal(o.Args)
+		status := "ok"
+		text := o.Text
+		switch {
+		case o.Err != "":
+			status, text = "failed", o.Err
+		case o.IsError:
+			status = "error"
+		}
+		src := "sample"
+		if o.Given {
+			src = "given"
+		}
+		fmt.Fprintf(w, "  %-6s %s %s (%s args): %s\n", status, o.Tool, args, src, oneLine(text, 100))
+	}
+	if len(calls) == 0 {
+		w.WriteString("  none (no reading tools; give calls with --calls, or --call-all on a throwaway system)\n")
+	}
+	if len(unknown) > 0 {
+		fmt.Fprintf(w, "  not called, the server has no such tool: %s\n", strings.Join(unknown, ", "))
+	}
 }
 
 func oneLine(s string, n int) string {
