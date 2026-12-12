@@ -51,7 +51,7 @@ func (s *Session) toolHints(ctx context.Context, resources []pep.Resource, visib
 var approvalChannels = map[string]string{
 	"form": "in a dialog of your client",
 	"url":  "on the approval page, which your client offers to open",
-	"oob":  "out of band (Cockpit, a desktop notification or mail); the call waits for it",
+	"oob":  "out of band, by an approver outside this session; the call waits for it",
 }
 
 // hintText is the line added to a tool's description, or "" for none.

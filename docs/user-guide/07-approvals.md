@@ -747,8 +747,10 @@ systemctl reload mcp-gateway.service    # or wait 10 s: notifications are reload
   (`use_fully_qualified_names`) are not mailed.
 - A mail goes out once per new pending approval (not for retries taking
   one over). It names the principal, the call, the self-reported client
-  and the time-out, and links to the approval page (`url_template`),
-  otherwise it names the approval id in Cockpit.
+  and the time-out, and links to the approval page (`url_template`, or
+  the gateway's page); without one it names the approval id in Cockpit
+  where the gateway's Cockpit page is installed, and otherwise (SLES 15)
+  the `mcp-gateway-admin approvals approve` line that decides it.
 - Arguments are left out unless `include_args: true`; they may contain
   personal data and mail is rarely end-to-end protected.
 - For an authenticated relay:
