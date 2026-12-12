@@ -188,6 +188,25 @@ func TestIncludeArgs(t *testing.T) {
 	}
 }
 
+// Without a link to the approval page, the mail names Cockpit where its
+// page is installed, and the command line otherwise (SLES 15, #531).
+func TestEmailWithoutPage(t *testing.T) {
+	e, _ := NewEmail(config.Email{SMTP: "x:25", From: "gw@x", To: "{user}"}, fakePolicy{}, nil)
+	p := pending()
+	msg := decoded(t, e.Message(p))
+	if strings.Contains(msg, "Cockpit") || !strings.Contains(msg, "Decide on the gateway's host: mcp-gateway-admin approvals approve "+p.ID) {
+		t.Errorf("without Cockpit:\n%s", msg)
+	}
+	e.Cockpit = true
+	if msg := decoded(t, e.Message(p)); !strings.Contains(msg, "Decide in the MCP Gateway page of Cockpit (Approvals), approval "+p.ID) {
+		t.Errorf("with Cockpit:\n%s", msg)
+	}
+	e.URL = func(id string) string { return "https://gw.example.com/approvals/" + id }
+	if msg := decoded(t, e.Message(p)); strings.Contains(msg, "Cockpit") || !strings.Contains(msg, "Decide on the approval page: https://gw.example.com/approvals/"+p.ID) {
+		t.Errorf("with the page:\n%s", msg)
+	}
+}
+
 // Known users are looked up by name; an unknown one (removed since) does
 // not hide the others.
 func TestKnownMembers(t *testing.T) {
