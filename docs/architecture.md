@@ -1076,7 +1076,10 @@ start (`internal/lsm`) and uses the entry of a definition's
   `mcp-gateway-apparmor` (`apparmor/`), loaded in `%post`; the gateway
   has no `CAP_MAC_ADMIN`, so it cannot change the host's confinement. A
   server whose profile is not loaded does not start, as one whose
-  SELinux type is missing does not. The gateway reads the loaded
+  SELinux type is missing does not. Without the gateway's profiles at
+  all, instances run in systemd's sandbox only, and privileged servers
+  do not start unless `supervisor.allow_unconfined_privileged` says so
+  (#523): no wall would be left between them and root. The gateway reads the loaded
   profiles from `/sys/kernel/security/apparmor/profiles`; where that
   list is root's only, its own label (`mcp-gateway (enforce)`) tells it
   that the package's profiles are in force.

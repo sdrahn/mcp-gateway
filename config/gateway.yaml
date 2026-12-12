@@ -154,6 +154,11 @@ supervisor:
   # confined to a range) and virtual machines, and replace an instance
   # whose pair a container or machine started later takes. off.
   mcs_avoid: auto
+  # On a host with AppArmor whose gateway profiles are not loaded
+  # (mcp-gateway-apparmor not installed), privileged servers do not
+  # start: no profile would confine them. true runs them as root in
+  # systemd's sandbox only. Hosts with SELinux are not affected.
+  allow_unconfined_privileged: false
 
 # Metrics in the Prometheus text format. Root can always read them on the
 # control socket (GET /v1/metrics). listen also serves them over plain

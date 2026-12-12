@@ -27,16 +27,34 @@ const AppArmorDir = "/etc/apparmor.d"
 // servers run in are loaded (loaded: the kernel's list, name to mode;
 // listErr when it could not be read, which needs root) and enforcing. A
 // profile that is not loaded keeps what starts in it from starting; one
-// in complain mode logs what it would refuse and refuses nothing.
-func AppArmorProfiles(backends map[string]*config.Backend, loaded map[string]string, listErr error) []Result {
+// in complain mode logs what it would refuse and refuses nothing. Without
+// the gateway's profiles, privileged servers do not start unless
+// allowUnconfined (supervisor.allow_unconfined_privileged, #523).
+func AppArmorProfiles(backends map[string]*config.Backend, loaded map[string]string, listErr error, allowUnconfined bool) []Result {
 	if listErr != nil {
 		return []Result{{Check: "AppArmor profiles", Status: Skip, Summary: "reading the loaded profiles: " + listErr.Error() + " (needs root)"}}
 	}
 	if !supervisor.AppArmorReady(loaded) {
-		return []Result{{Check: "AppArmor profiles", Status: Fail,
+		r := Result{Check: "AppArmor profiles", Status: Fail,
 			Summary: "the gateway's profiles are not loaded: its instances run in systemd's sandbox only, and its servers' profiles are missing",
 			Details: []string{"install mcp-gateway-apparmor, which loads them (or apparmor_parser -r " + AppArmorDir + "/mcp-*)",
-				"then restart mcp-gateway.service, which decides how it confines its instances when it starts"}}}
+				"then restart mcp-gateway.service, which decides how it confines its instances when it starts"}}
+		var privileged []string
+		for _, name := range sortedKeys(backends) {
+			if backends[name].Privileged {
+				privileged = append(privileged, name)
+			}
+		}
+		switch {
+		case len(privileged) == 0:
+		case allowUnconfined:
+			r.Details = append(r.Details, "the privileged servers "+strings.Join(privileged, ", ")+
+				" run as root in systemd's sandbox only, without a profile (supervisor.allow_unconfined_privileged: true)")
+		default:
+			r.Summary += "; the privileged servers " + strings.Join(privileged, ", ") + " do not start"
+			r.Details = append(r.Details, "supervisor.allow_unconfined_privileged: true starts them as root in systemd's sandbox only, without a profile")
+		}
+		return []Result{r}
 	}
 	// Who runs in each profile.
 	users := map[string][]string{

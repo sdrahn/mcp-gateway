@@ -83,7 +83,10 @@ The gateway uses the profiles only when they are loaded: it runs in its
 own profile `mcp-gateway` then (`cat /proc/$(pidof mcp-gateway)/attr/apparmor/current`
 says `mcp-gateway (enforce)`; the list of loaded profiles,
 `/sys/kernel/security/apparmor/profiles`, is root's only). Otherwise its
-instances run in systemd's sandbox only, and it warns at start. A server
+instances run in systemd's sandbox only, and it warns at start;
+privileged servers do not start then, unless
+`supervisor.allow_unconfined_privileged: true` (chapter 3) runs them as
+root in the sandbox only. A server
 reaching for the gateway's configuration, state or sockets is denied and
 logged (`apparmor="DENIED"` in the kernel log).
 

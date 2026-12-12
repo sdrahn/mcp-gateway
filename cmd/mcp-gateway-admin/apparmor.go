@@ -20,7 +20,7 @@ import (
 // (D26): the profiles, exec's child profiles and AppArmor's denials.
 func (d *doctorRun) apparmor() []doctor.Result {
 	loaded, err := lsm.AppArmorProfiles()
-	out := doctor.AppArmorProfiles(d.selected(), loaded, err)
+	out := doctor.AppArmorProfiles(d.selected(), loaded, err, d.gw.Supervisor.AllowUnconfinedPrivileged)
 	for _, name := range sortedNames(d.selected()) {
 		b := d.backends[name]
 		files := execCommandFilesOf(b)

@@ -200,6 +200,17 @@ func LandlockNeeded(m Module) bool {
 	return ok
 }
 
+// UnconfinedPrivileged reports whether m leaves privileged servers
+// without a security module where one is expected: AppArmor without the
+// gateway's profiles (D26, #523). They do not start there unless
+// supervisor.allow_unconfined_privileged allows them. A host without
+// SELinux and without AppArmor, or with SELinux turned off, runs them as
+// before.
+func UnconfinedPrivileged(m Module) bool {
+	u, ok := m.(Unconfined)
+	return ok && u.Module == ModuleAppArmor
+}
+
 // AppArmorConfines reports whether the supervisor, configured with
 // supervisor.selinux, confines instances with AppArmor on this host:
 // AppArmor is the module and the gateway's profiles are loaded. Then the

@@ -426,6 +426,12 @@ type Supervisor struct {
 	// virtual machines, and replace an instance whose pair one of them
 	// takes later) or "off".
 	MCSAvoid string `yaml:"mcs_avoid"`
+	// AllowUnconfinedPrivileged lets privileged servers start on a host
+	// with AppArmor whose gateway profiles are not loaded
+	// (mcp-gateway-apparmor not installed), where no security module
+	// confines them: they run as root in systemd's sandbox only (D26,
+	// #523). Hosts with SELinux, also turned off, are not affected.
+	AllowUnconfinedPrivileged bool `yaml:"allow_unconfined_privileged"`
 	// Kubernetes configures the Kubernetes launcher (mode: kubernetes,
 	// container mode only; kubernetes.go).
 	Kubernetes Kubernetes `yaml:"kubernetes"`
