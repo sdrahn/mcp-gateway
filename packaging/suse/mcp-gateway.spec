@@ -23,10 +23,13 @@
 # SLE 15 has no /usr/libexec (its %%_libexecdir is /usr/lib), so the
 # packages that install into it own it.
 %define libexecdir_owned %dir %{_libexecdir}
+# exec's instructions to agents name what confines its commands.
+%define exec_confinement AppArmor (mcp-server-exec, a profile per command)
 %else
 %define setups systemd firewalld zypp suseconnect snapper podman
 %define install_targets install-tests install-selinux install-cockpit
 %define libexecdir_owned %{nil}
+%define exec_confinement SELinux (mcpsrv_exec_t)
 %endif
 
 Name:           mcp-gateway
@@ -410,7 +413,7 @@ make selinux
     PROFILES="%{setups}" PREFIX=%{_prefix} BINDIR=%{_bindir} SBINDIR=%{_sbindir} LIBEXECDIR=%{_libexecdir} \
     DATADIR=%{_datadir} SYSCONFDIR=%{_sysconfdir} DISTCONFDIR=%{_distconfdir} \
     UNITDIR=%{_unitdir} SYSUSERSDIR=%{_sysusersdir} TMPFILESDIR=%{_tmpfilesdir} \
-    SELINUXDIR=%{_datadir}/selinux/packages/%{selinuxtype}
+    SELINUXDIR=%{_datadir}/selinux/packages/%{selinuxtype} EXEC_CONFINEMENT="%{exec_confinement}"
 # The stdio bridge is for the container image only (mcp-gateway-container).
 install -Dm0755 bin/mcp-stdio-bridge %{buildroot}%{_libexecdir}/mcp-gateway/mcp-stdio-bridge
 %if 0%{?sle15}

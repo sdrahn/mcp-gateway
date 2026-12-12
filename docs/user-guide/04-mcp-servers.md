@@ -1419,7 +1419,7 @@ host paths the commands see (Landlock):
   run:   /bin /lib /lib64 /sbin /usr
   write: /dev/full /dev/null /dev/random /dev/shm /dev/urandom /dev/zero /tmp /var/tmp
   the unit keeps the host's file system read-only (ProtectSystem=strict), /tmp and /dev private;
-  /run is the host's, read-only and current (e.g. /run/reboot-needed); SELinux (mcpsrv_exec_t) may refuse more
+  /run is the host's, read-only and current (e.g. /run/reboot-needed); SELinux (mcpsrv_exec_t) or AppArmor (the command's profile) may refuse more
 ```
 
 - The host's file system, read-only: what a command writes outside its
