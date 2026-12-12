@@ -1145,10 +1145,6 @@ every server profile run it), so the server never runs outside that
 profile; the gateway's own profile runs it in `mcp-server-generic` for
 development mode's instances.
 
-Not yet on such a host (follow-ups of #496): refusing privileged servers
-without the gateway's profiles (#523), and drafting profiles with
-`mcp-gateway-tools profile` (#524).
-
 ### 5.9 Audit
 
 - Every enforced message produces a structured audit record (a JSON line
@@ -3586,7 +3582,7 @@ in definitions (whoever installs a definition would decide its network).
 *Open for review:* which of the other profile servers (zypp, snapper,
 podman, firewalld, suseconnect) follow, each with its profile; when
 `selinux_type` is removed (the next minor release, by the compatibility
-rule). Not yet done: #523 to #527.
+rule). Not yet done: the tests on SLES 15 SP7 itself (#526) and its minimums (#527).
 
 ## 10. Repository layout
 
