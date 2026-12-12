@@ -50,7 +50,12 @@ type Email struct {
 	URL func(id string) string
 	// NoticesURL returns the page that lists notices ("" if none).
 	NoticesURL func() string
-	Log        *slog.Logger
+	// Cockpit is whether the gateway's Cockpit page is installed
+	// (config.CockpitPage): a mail without a link to the approval page
+	// names it then, and the command line otherwise (SLES 15 has no
+	// Cockpit).
+	Cockpit bool
+	Log     *slog.Logger
 	// GroupMembers lists a group's members (default: getent, see
 	// getentMembers, with the users Known returns).
 	GroupMembers func(ctx context.Context, group string) ([]string, error)
@@ -396,8 +401,11 @@ func (e *Email) Message(p broker.Pending) []byte {
 	}
 	if u := e.URL(p.ID); u != "" {
 		line("Decide on the approval page: %s", u)
-	} else {
+	} else if e.Cockpit {
 		line("Decide in the MCP Gateway page of Cockpit (Approvals), approval %s.", p.ID)
+	} else {
+		line("Decide on the gateway's host: mcp-gateway-admin approvals approve %s", p.ID)
+		line("(or deny %s).", p.ID)
 	}
 	line("")
 	line("Only approve what you expect. This mail is informational: approving")

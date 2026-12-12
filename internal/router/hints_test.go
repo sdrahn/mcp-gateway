@@ -29,7 +29,7 @@ func TestHintText(t *testing.T) {
 			"[mcp-gateway] According to your roles, calls need path matching the regular expression ^/(etc|usr/lib)/systemd/, " +
 				"or mode exactly ro and path exactly /srv/."},
 		{&pep.Hint{Approval: "oob"}, "",
-			"[mcp-gateway] Each call needs a human approval, out of band (Cockpit, a desktop notification or mail); the call waits for it."},
+			"[mcp-gateway] Each call needs a human approval, out of band, by an approver outside this session; the call waits for it."},
 		{&pep.Hint{Approval: "other"}, "from: RFC 3339",
 			"[mcp-gateway] Each call needs a human approval, (other). Administrator's note: from: RFC 3339"},
 		{nil, "from: RFC 3339", "[mcp-gateway] Administrator's note: from: RFC 3339"},
