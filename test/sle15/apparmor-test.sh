@@ -5,7 +5,8 @@
 # profiles of mcp-gateway-apparmor, starts the gateway, has a user call
 # the file server and checks that the gateway, OPA and the server run in
 # their profiles, enforcing, and that a server's profile keeps it from
-# the gateway's socket. TAP output; exits 1 when a check fails.
+# the gateway's socket, and the doctor's AppArmor checks. TAP output;
+# exits 1 when a check fails.
 set -u
 failed=0
 n=0
@@ -107,7 +108,29 @@ check "in profile mcp-server-generic she does not" test "$(sock -p AppArmorProfi
 check "the kernel logs the denial" \
 	bash -c 'dmesg | grep "apparmor=\"DENIED\"" | grep "profile=\"mcp-server-generic\"" | grep -q "/run/mcp-gateway/mcp.sock"'
 
+# The doctor's AppArmor checks (#522): the profiles loaded and enforcing,
+# and a command of exec without a child profile in local/mcp-server-exec.
+cp /usr/share/mcp-gateway/exec/examples.yaml /etc/mcp-gateway/exec.d/
+cat >/etc/mcp-gateway/exec.d/extra.yaml <<'YAML'
+version: 1
+commands:
+  who:
+    description: The caller's identity
+    argv: [/usr/bin/id]
+    read_only: true
+YAML
+mcp-gateway-admin doctor --no-start --json >/tmp/doctor.json 2>/tmp/doctor.err
+status() { jq -r --arg id "$1" --arg s "$2" '[.[] | select(.id == $id and (.subject // "") == $s) | .status] | join(",")' /tmp/doctor.json; }
+check "the doctor finds the profiles loaded and enforcing" test "$(status apparmor-profiles '')" = ok
+check "the doctor warns about exec's command without a child profile" test "$(status exec-profiles exec)" = warn
+check "and names that command only" \
+	jq -e '[.[] | select(.id == "exec-profiles")][0].details[0] == "who (/usr/bin/id)"' /tmp/doctor.json
+check "the doctor runs no SELinux checks" \
+	jq -e '[.[] | select(.id | startswith("selinux"))] | length == 0' /tmp/doctor.json
+
 if [ "$failed" != 0 ]; then
+	jq -c '.[] | select(.status != "ok")' /tmp/doctor.json
+	cat /tmp/doctor.err
 	journalctl -b -u mcp-gateway.service -u mcp-opa.service --no-pager | tail -50
 	cat /tmp/fs.out
 	dmesg | grep 'apparmor="DENIED"' | tail -30

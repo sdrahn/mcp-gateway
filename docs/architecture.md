@@ -1125,9 +1125,13 @@ What AppArmor does not give, and what takes its place:
   capabilities, `/dev/sd*` and `/dev/nvme*` (and `DeviceAllow`), not to
   the ioctls it issues on them, as `mcpsrv_storage_t` is.
 
-Not yet on such a host (follow-ups of #496): the doctor's and the
-audit's AppArmor checks (#522), refusing privileged servers without the
-gateway's profiles (#523), drafting profiles with
+The doctor checks such a host with AppArmor's counterparts of its
+SELinux checks (#522): the profiles loaded and enforcing, a child
+profile for each exec command, and AppArmor's denials of the gateway's,
+OPA's and the servers' profiles from the audit log.
+
+Not yet on such a host (follow-ups of #496): refusing privileged servers
+without the gateway's profiles (#523), drafting profiles with
 `mcp-gateway-tools profile` (#524), and profiles of their own for
 `mcp-policy-render` and `mcp-landlock` (#525).
 
@@ -3568,7 +3572,7 @@ in definitions (whoever installs a definition would decide its network).
 *Open for review:* which of the other profile servers (zypp, snapper,
 podman, firewalld, suseconnect) follow, each with its profile; when
 `selinux_type` is removed (the next minor release, by the compatibility
-rule). Not yet done: #522 to #527.
+rule). Not yet done: #523 to #527.
 
 ## 10. Repository layout
 

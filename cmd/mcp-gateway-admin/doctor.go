@@ -247,11 +247,15 @@ type doctorRun struct {
 	// tools their tools and prompts, for the policy listing check.
 	versions map[string]string
 	tools    map[string][]pep.Resource
-	// failed are the servers that did not start; denials the SELinux
-	// denials of the window, if read (denialsRead): for LandlockSuspects.
+	// failed are the servers that did not start; denied the SELinux
+	// domains or AppArmor profiles the module denied something in the
+	// window, if read (denialsRead): for LandlockSuspects.
 	failed      []string
-	denials     []profile.Denial
+	denied      map[string]bool
 	denialsRead bool
+	// module is the security module the gateway confines its instances
+	// with on this host (supervisor.ChooseModule).
+	module string
 	// infoPipe, if set, is SSSD's InfoPipe, asked for approver groups as
 	// the approval mail asks it; sssdConf is SSSD's configuration
 	// directory (/etc/sssd), read for whether it lets the gateway ask.
@@ -274,6 +278,7 @@ func (d *doctorRun) run(configPath string) []doctor.Result {
 	if d.gw == nil {
 		return rs
 	}
+	d.module = supervisor.ChooseModule(d.gw.Supervisor.SELinux, supervisor.DetectModule())
 	if d.only != "" && d.backends[d.only] == nil {
 		add(doctor.Result{Check: "server " + d.only, Status: doctor.Fail, Summary: "not in the registry"})
 		return rs
@@ -295,8 +300,12 @@ func (d *doctorRun) run(configPath string) []doctor.Result {
 		}
 	}
 	add(d.servers()...)
-	add(d.selinux()...)
-	add(doctor.LandlockSuspects(d.backends, d.failed, d.denials, d.denialsRead)...)
+	if d.module == supervisor.ModuleAppArmor {
+		add(d.apparmor()...)
+	} else {
+		add(d.selinux()...)
+	}
+	add(doctor.LandlockSuspects(d.backends, d.failed, d.module, d.denied, d.denialsRead)...)
 	add(doctor.LiteralSecrets(d.selected())...)
 	add(doctor.NetworkViews(d.selected())...)
 	add(doctor.Requires(d.selected())...)
@@ -325,7 +334,7 @@ func (d *doctorRun) run(configPath string) []doctor.Result {
 			add(d.listings())
 		}
 		_, notifyErr := os.Stat(doctor.NotifyAgent)
-		add(doctor.ApprovalReach(d.gw, notifyErr == nil))
+		add(doctor.ApprovalReach(d.gw, notifyErr == nil, d.cockpit()))
 		_, actionErr := os.Stat(doctor.PolkitAction)
 		add(doctor.OwnApprovals(d.gw, actionErr == nil))
 		add(d.approverGroups()...)
@@ -843,7 +852,10 @@ func (d *doctorRun) selinux() []doctor.Result {
 	}
 	from, label := denialWindow(time.Now(), d.since, bootTime(), d.allBoots)
 	denials, errs := profile.Parse(raw, from)
-	d.denials, d.denialsRead = denials, true
+	d.denied, d.denialsRead = map[string]bool{}, true
+	for _, x := range denials {
+		d.denied[x.Source], d.denied[x.Target] = true, true
+	}
 	if d.only != "" {
 		// The server's domain only (shared by the servers of that type).
 		dom := d.backends[d.only].SELinuxType
@@ -1050,11 +1062,27 @@ func (d *doctorRun) principals() doctor.Result {
 		r.Status = doctor.Warn
 		r.Summary = fmt.Sprintf("%d of %d members of %s hold no role: they may connect but see no server", len(unbound), len(members), group)
 		r.Details = []string{strings.Join(unbound, ", "),
-			"bind them to a role (Cockpit's Roles tab, or bindings in " + d.policyData + "), or remove them from " + group}
+			"bind them to a role (" + d.rolesWhere() + "), or remove them from " + group}
 		return r
 	}
 	r.Status, r.Summary = doctor.OK, fmt.Sprintf("all %d members of %s hold a role (remote principals are not checked)", len(members), group)
 	return r
+}
+
+// cockpit reports whether the gateway's Cockpit page is installed: hints
+// name it only then (SLES 15 has no Cockpit).
+func (d *doctorRun) cockpit() bool {
+	_, err := os.Stat(doctor.CockpitPage)
+	return err == nil
+}
+
+// rolesWhere says where roles are bound: Cockpit's Roles tab where it is
+// installed, the role data in any case.
+func (d *doctorRun) rolesWhere() string {
+	if d.cockpit() {
+		return "Cockpit's Roles tab, or bindings in " + d.policyData
+	}
+	return "bindings in " + d.policyData
 }
 
 // maxListingPrincipals bounds the principals the policy listing check

@@ -54,9 +54,12 @@ from the server's approver rules so that someone else must approve
 ### Setting up the approval page
 
 The approval page is the Cockpit page (chapter 8), or the gateway's own
-page on its HTTPS listener (below), which needs no Cockpit. For
-Cockpit, tell the gateway its public address so it can hand agents a
-link:
+page on its HTTPS listener (below), which needs no Cockpit. On SLES 15,
+which has no Cockpit, the gateway's own page and its console are what
+approvers use in a browser, and `mcp-gateway-admin approvals` in a
+terminal ("Deciding from the command line"); `mcp-gateway-admin doctor`
+then does not point at Cockpit either. For Cockpit, tell the gateway its
+public address so it can hand agents a link:
 
 ```yaml
 approvals:
