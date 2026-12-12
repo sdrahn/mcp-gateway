@@ -42,7 +42,7 @@ check "the kernel has AppArmor enabled" grep -qx Y /sys/module/apparmor/paramete
 check "the kernel has Landlock" grep -qw landlock /sys/kernel/security/lsm
 
 # What the package's %post does where apparmor.service runs.
-profiles="mcp-gateway mcp-opa mcp-server-generic mcp-server-http mcp-server-oauth mcp-server-fs mcp-server-exec mcp-server-systemd"
+profiles="mcp-gateway mcp-opa mcp-policy-render mcp-server-generic mcp-server-http mcp-server-oauth mcp-server-fs mcp-server-exec mcp-server-systemd"
 for p in $profiles; do
 	check "profile $p loads" apparmor_parser -r -W "/etc/apparmor.d/$p"
 	check "profile $p is loaded, enforcing" grep -qx "$p (enforce)" /sys/kernel/security/apparmor/profiles
@@ -71,6 +71,12 @@ active() { systemctl is-active -q mcp-gateway.service && [ -S /run/mcp-gateway/m
 check "mcp-gateway.service starts" eventually 30 active
 check "the gateway runs in profile mcp-gateway" confined "$(mainpid mcp-gateway.service)" mcp-gateway
 check "OPA runs in profile mcp-opa" confined "$(mainpid mcp-opa.service)" mcp-opa
+# Started before OPA, before the profiles were loaded: restarted in its.
+systemctl restart mcp-policy-render.service
+check "the renderer runs in profile mcp-policy-render" \
+	eventually 10 bash -c 'p=$(systemctl show -P MainPID mcp-policy-render.service); [ "$(cat /proc/$p/attr/apparmor/current 2>/dev/null || cat /proc/$p/attr/current)" = "mcp-policy-render (enforce)" ]'
+check "and renders the role data" \
+	eventually 10 grep -q tester /run/mcp-opa/rbac/data.yaml
 # 50-mcp-gateway-sle15.rules lets the gateway start its instances on
 # systemd 254, which names no unit to polkit for that; a request for an
 # existing unit names it, and the gateway may not stop OPA.

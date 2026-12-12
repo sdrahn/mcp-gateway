@@ -468,7 +468,7 @@ done
 %if 0%{?sle15}
 %post apparmor
 # One line: the macro takes no continued arguments.
-%apparmor_reload %{_sysconfdir}/apparmor.d/mcp-gateway %{_sysconfdir}/apparmor.d/mcp-opa %{_sysconfdir}/apparmor.d/mcp-server-generic %{_sysconfdir}/apparmor.d/mcp-server-http %{_sysconfdir}/apparmor.d/mcp-server-oauth %{_sysconfdir}/apparmor.d/mcp-server-fs %{_sysconfdir}/apparmor.d/mcp-server-exec %{_sysconfdir}/apparmor.d/mcp-server-restarts %{_sysconfdir}/apparmor.d/mcp-server-storage %{_sysconfdir}/apparmor.d/mcp-server-systemd
+%apparmor_reload %{_sysconfdir}/apparmor.d/mcp-gateway %{_sysconfdir}/apparmor.d/mcp-opa %{_sysconfdir}/apparmor.d/mcp-policy-render %{_sysconfdir}/apparmor.d/mcp-server-generic %{_sysconfdir}/apparmor.d/mcp-server-http %{_sysconfdir}/apparmor.d/mcp-server-oauth %{_sysconfdir}/apparmor.d/mcp-server-fs %{_sysconfdir}/apparmor.d/mcp-server-exec %{_sysconfdir}/apparmor.d/mcp-server-restarts %{_sysconfdir}/apparmor.d/mcp-server-storage %{_sysconfdir}/apparmor.d/mcp-server-systemd
 
 %else
 %pre profile-firewalld -f %{name}-profile-firewalld.pre
