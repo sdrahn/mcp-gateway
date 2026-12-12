@@ -31,6 +31,9 @@ SELINUXDIR  ?= $(DATADIR)/selinux/packages/$(SELINUXTYPE)
 SELINUXINCDIR ?= $(DATADIR)/selinux/devel/include/services
 # AppArmor profiles (SLE 15, D26).
 APPARMORDIR ?= $(SYSCONFDIR)/apparmor.d
+# What confines the command server, as its instructions to agents say:
+# on SLE 15, AppArmor (mcp-server-exec and a child profile per command).
+EXEC_CONFINEMENT ?= SELinux (mcpsrv_exec_t)
 DESTDIR     ?=
 
 # mcp-gateway-admin finds mcp-gateway-tools in $(LIBEXECDIR)/mcp-gateway.
@@ -248,7 +251,7 @@ install-demo: install-fs-server
 install-exec-server:
 	install -Dm0755 bin/mcp-server-exec $(DESTDIR)$(LIBEXECDIR)/mcp-servers/mcp-server-exec
 	install -d $(DESTDIR)$(DATADIR)/mcp-gateway/servers.d
-	sed -e 's|@LIBEXECDIR@|$(LIBEXECDIR)|g' -e 's|@DATADIR@|$(DATADIR)|g' packaging/exec-server/exec.yaml.in \
+	sed -e 's|@LIBEXECDIR@|$(LIBEXECDIR)|g' -e 's|@DATADIR@|$(DATADIR)|g' -e 's|@EXEC_CONFINEMENT@|$(EXEC_CONFINEMENT)|g' packaging/exec-server/exec.yaml.in \
 		>$(DESTDIR)$(DATADIR)/mcp-gateway/servers.d/exec.yaml
 	chmod 0644 $(DESTDIR)$(DATADIR)/mcp-gateway/servers.d/exec.yaml
 	install -Dm0644 packaging/exec-server/examples.yaml $(DESTDIR)$(DATADIR)/mcp-gateway/exec/examples.yaml
