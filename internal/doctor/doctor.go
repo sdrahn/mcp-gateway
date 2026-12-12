@@ -1010,8 +1010,8 @@ func ApprovalReach(gw *config.Gateway, notifyInstalled, cockpitInstalled bool) R
 }
 
 // CockpitPage is where the gateway's Cockpit page is installed
-// (mcp-gateway-cockpit; not on SLES 15, which has no Cockpit).
-const CockpitPage = "/usr/share/cockpit/mcp-gateway"
+// (config.CockpitPage).
+const CockpitPage = config.CockpitPage
 
 // PolkitAction is the polkit action the gateway asks for before a user
 // approves their own request over the control socket (roadmap step 40).

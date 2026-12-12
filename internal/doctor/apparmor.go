@@ -19,6 +19,10 @@ import (
 // OPAAppArmorProfile is OPA's profile, which mcp-opa.service starts it in.
 const OPAAppArmorProfile = "mcp-opa"
 
+// RenderAppArmorProfile is mcp-policy-render's, which its unit starts it
+// in.
+const RenderAppArmorProfile = "mcp-policy-render"
+
 // AppArmorDir is where the profiles are, and local/ the administrator's
 // additions to them.
 const AppArmorDir = "/etc/apparmor.d"
@@ -60,6 +64,7 @@ func AppArmorProfiles(backends map[string]*config.Backend, loaded map[string]str
 	users := map[string][]string{
 		supervisor.GatewayAppArmorProfile: {"mcp-gateway.service"},
 		OPAAppArmorProfile:                {"mcp-opa.service"},
+		RenderAppArmorProfile:             {"mcp-policy-render.service"},
 	}
 	for _, name := range sortedKeys(backends) {
 		b := backends[name]
@@ -106,7 +111,7 @@ func appArmorProfileFix(p string) []string {
 // shippedProfiles are the profiles in mcp-gateway-apparmor (apparmor/; a
 // test keeps the list current).
 var shippedProfiles = []string{
-	"mcp-gateway", "mcp-opa",
+	"mcp-gateway", "mcp-opa", "mcp-policy-render",
 	"mcp-server-exec", "mcp-server-fs", "mcp-server-generic", "mcp-server-http", "mcp-server-oauth",
 	"mcp-server-restarts", "mcp-server-storage", "mcp-server-systemd",
 }
@@ -283,7 +288,8 @@ func ExecProfiles(name, profileName string, programs []ExecProgram, rules []stri
 // gatewayProfile reports whether an AppArmor profile is the gateway's,
 // OPA's or an MCP server's.
 func gatewayProfile(p string) bool {
-	return p == supervisor.GatewayAppArmorProfile || p == OPAAppArmorProfile || strings.HasPrefix(p, "mcp-server-")
+	return p == supervisor.GatewayAppArmorProfile || p == OPAAppArmorProfile || p == RenderAppArmorProfile ||
+		strings.HasPrefix(p, "mcp-server-")
 }
 
 // AppArmorDenials checks the AppArmor denials of the gateway's, OPA's and

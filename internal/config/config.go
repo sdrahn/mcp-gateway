@@ -372,6 +372,11 @@ type ApprovalPage struct {
 // DefaultPageSessionTTL is approvals.page.session_ttl's default.
 const DefaultPageSessionTTL = time.Hour
 
+// CockpitPage is where the gateway's Cockpit page is installed
+// (mcp-gateway-cockpit). SLES 15 has no Cockpit: texts that point
+// approvers at it do so only where it is there.
+const CockpitPage = "/usr/share/cockpit/mcp-gateway"
+
 // PageEnabled reports whether the gateway serves its approval page.
 func (g *Gateway) PageEnabled() bool { return g.Approvals.Page.ClientID != "" }
 

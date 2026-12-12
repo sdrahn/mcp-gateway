@@ -57,9 +57,11 @@ SLES 15 uses AppArmor, not SELinux. Its packages differ:
 
 - `mcp-gateway-apparmor` instead of `mcp-gateway-selinux`, pulled in
   where AppArmor is installed: the profiles of the gateway
-  (`mcp-gateway`), OPA (`mcp-opa`) and the servers (`mcp-server-*`) in
+  (`mcp-gateway`), OPA (`mcp-opa`), the role data's renderer
+  (`mcp-policy-render`) and the servers (`mcp-server-*`) in
   `/etc/apparmor.d`. Its installation loads them; restart
-  `mcp-gateway.service` afterwards. Additions go to
+  `mcp-policy-render.service` and `mcp-gateway.service` afterwards, which
+  enter their profiles when they start. Additions go to
   `/etc/apparmor.d/local/<profile>`, which the profiles include and
   updates keep (`local/mcp-server-exec` holds the child profiles of the
   shipped commands, chapter 4).

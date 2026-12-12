@@ -1067,6 +1067,7 @@ start (`internal/lsm`) and uses the entry of a definition's
 |---|---|---|
 | `mcpgw_t` | `mcp-gateway` | its unit |
 | `mcpopa_t` | `mcp-opa` | its unit |
+| (root's domain; it writes `mcpopa_rbac_t`) | `mcp-policy-render` | its unit (#525) |
 | `mcpsrv_<name>_t` (`confinement.selinux`) | `mcp-server-<name>` (`confinement.apparmor`, `^mcp-server-[a-z0-9-]{1,52}$`) | `AppArmorProfile=` on the instance's transient unit |
 | `mcpsrv_generic_t` | `mcp-server-generic` | the default without `confinement.apparmor` |
 | `mcpsrv_http_t`, `mcpsrv_oauth_t` | `mcp-server-http`, `mcp-server-oauth` | the default with `url:`; the sign-in helper's unit |
@@ -1133,10 +1134,18 @@ SELinux checks (#522): the profiles loaded and enforcing, a child
 profile for each exec command, and AppArmor's denials of the gateway's,
 OPA's and the servers' profiles from the audit log.
 
-Not yet on such a host (follow-ups of #496): refusing privileged servers
-without the gateway's profiles (#523), drafting profiles with
-`mcp-gateway-tools profile` (#524), and profiles of their own for
-`mcp-policy-render` and `mcp-landlock` (#525).
+`mcp-policy-render`, which renders the role data for OPA as root, has a
+profile of its own (#525): the role data and the shipped policy read,
+`/run/mcp-opa` written, the gateway's secrets and the bundle's signing
+key denied, no network. `mcp-landlock` has none, by design: it
+restricts itself and executes the server's program in the profile the
+instance's unit put it in, the server's (`abstractions/mcp-server` lets
+every server profile run it), so the server never runs outside that
+profile; the gateway's own profile runs it in `mcp-server-generic` for
+development mode's instances.
+
+Not yet on such a host (follow-ups of #496): drafting profiles with
+`mcp-gateway-tools profile` (#524).
 
 ### 5.9 Audit
 

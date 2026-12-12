@@ -363,7 +363,7 @@ administrator's note follows:
 ```
 Reads a file.
 
-[mcp-gateway] According to your roles, calls need path starting with /home/alice/. Each call needs a human approval, out of band (Cockpit, a desktop notification or mail); the call waits for it.
+[mcp-gateway] According to your roles, calls need path starting with /home/alice/. Each call needs a human approval, out of band, by an approver outside this session; the call waits for it.
 ```
 
 The agent can then pick a call its roles allow instead of finding out by

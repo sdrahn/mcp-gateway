@@ -20,6 +20,9 @@ ExecStart=/usr/libexec/mcp-gateway/mcp-policy-render -watch
 Restart=on-failure
 RestartSec=2s
 ReadWritePaths=/run/mcp-opa
+# On a host with AppArmor and the package mcp-gateway-apparmor (D26); "-":
+# ignored where the profile is not loaded.
+AppArmorProfile=-mcp-policy-render
 UMask=0022
 
 NoNewPrivileges=yes
