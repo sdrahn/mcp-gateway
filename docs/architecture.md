@@ -19,7 +19,7 @@ install, configure and run it is the [user guide](user-guide/README.md);
 | 6 | policy model: packages, input and decision documents, role data, policy lifecycle |
 | 7 | key flows: a call needing approval, remote session setup, discovery |
 | 8 | threat model (summary) |
-| 9 | decisions D1–D25, each with its rationale |
+| 9 | decisions D1–D26, each with its rationale |
 | 10 | repository layout |
 | 11 | roadmap: the steps by release, with what each delivered |
 | 12 | open items |
@@ -1055,6 +1055,81 @@ the socket are controlled by an interface `mcp_gateway_client(domain)`.
 `selinux_check_access(client_ctx, backend_ctx, "mcp_tool", "call")` as a
 coarse, admin-controlled second opinion before OPA. This is off by default
 and aimed at MLS-style deployments.
+
+#### 5.8.1 AppArmor (SLES 15 SP7, D26)
+
+On a host whose security module is AppArmor (SLES 15 SP7), profiles
+take the place of the domains above; the gateway finds the module at
+start (`internal/lsm`) and uses the entry of a definition's
+`confinement` for it, ignoring the other.
+
+| SELinux | AppArmor | Set by |
+|---|---|---|
+| `mcpgw_t` | `mcp-gateway` | its unit |
+| `mcpopa_t` | `mcp-opa` | its unit |
+| `mcpsrv_<name>_t` (`confinement.selinux`) | `mcp-server-<name>` (`confinement.apparmor`, `^mcp-server-[a-z0-9-]{1,52}$`) | `AppArmorProfile=` on the instance's transient unit |
+| `mcpsrv_generic_t` | `mcp-server-generic` | the default without `confinement.apparmor` |
+| `mcpsrv_http_t`, `mcpsrv_oauth_t` | `mcp-server-http`, `mcp-server-oauth` | the default with `url:`; the sign-in helper's unit |
+| booleans (`mcpgw_can_send_mail`) | includes under `/etc/apparmor.d/local/` | the administrator |
+
+- **Loaded by the package, never by the gateway.** The profiles are in
+  `mcp-gateway-apparmor` (`apparmor/`), loaded in `%post`; the gateway
+  has no `CAP_MAC_ADMIN`, so it cannot change the host's confinement. A
+  server whose profile is not loaded does not start, as one whose
+  SELinux type is missing does not. The gateway reads the loaded
+  profiles from `/sys/kernel/security/apparmor/profiles`; where that
+  list is root's only, its own label (`mcp-gateway (enforce)`) tells it
+  that the package's profiles are in force.
+- **What every server profile includes** (`abstractions/mcp-server`):
+  its inherited stdio, its own process and the system's state, its
+  credentials and private temporary directories, and `mcp-landlock`,
+  which runs in the server's profile; denied, and logged (`audit deny`):
+  the gateway's state and sockets (`/var/lib/mcp-gateway`,
+  `/run/mcp-gateway`), as `neverallow` keeps them from every server
+  domain. `abstractions/mcp-server-etc` adds `/etc` read-only without
+  the shadow files (every profile but `mcp-server-storage`'s);
+  `abstractions/mcp-server-no-gateway-etc` denies the gateway's
+  configuration (every profile but `mcp-server-exec`'s, which reads its
+  commands in `exec.d` and denies the rest itself).
+- **exec** runs each command in a child profile of its own (`Cx`),
+  defined beside the command's entry in `exec.d`, in
+  `/etc/apparmor.d/local/mcp-server-exec`; a command without one is
+  not executed (AppArmor denies the exec, and the server reports a
+  refused command). The package ships child profiles for the commands
+  of `examples.yaml`.
+- **Client labels:** `SO_PEERSEC` gives the client's profile and mode
+  (`unconfined`, `/usr/bin/foo (enforce)`), which reaches the policy as
+  `input.principal.security_label` with `module: apparmor`;
+  `input.principal.selinux` is absent. AppArmor can restrict only
+  confined clients from the socket; the rest is the socket's mode 0660
+  and group `mcp-users`.
+
+What AppArmor does not give, and what takes its place:
+
+- **No MCS.** Two principals' instances of one server share its
+  profile. They are kept apart by their uids (`run_as: principal`,
+  `DynamicUser`), the systemd sandbox (`PrivateTmp`, `ProtectHome`, a
+  state directory per instance) and, for definitions with `landlock:`,
+  by Landlock, which bounds each instance to its own trees; on such a
+  host an instance of a definition with `landlock:` does not start
+  without Landlock.
+- **No port types.** The network of an instance of a `url:` server is
+  per instance as on SELinux (`IPAddressDeny=any`, `IPAddressAllow=`
+  its addresses, from systemd). Which ports it, the hosts of its
+  sign-in and its proxy may use is checked by the gateway instead
+  (`mcp-gateway --check`, at start and at every reload, and before each
+  sign-in step): 80 and 443; for proxies also the ports of
+  `squid_port_t` and `http_cache_port_t`; and `servers.http_ports` in
+  `gateway.yaml`, which a definition cannot extend.
+- **No ioctl filtering.** `mcp-server-storage` is bounded to its
+  capabilities, `/dev/sd*` and `/dev/nvme*` (and `DeviceAllow`), not to
+  the ioctls it issues on them, as `mcpsrv_storage_t` is.
+
+Not yet on such a host (follow-ups of #496): the doctor's and the
+audit's AppArmor checks (#522), refusing privileged servers without the
+gateway's profiles (#523), drafting profiles with
+`mcp-gateway-tools profile` (#524), and profiles of their own for
+`mcp-policy-render` and `mcp-landlock` (#525).
 
 ### 5.9 Audit
 
@@ -2550,10 +2625,10 @@ either says about itself (client info, tool annotations).
 | Parser differential: policy decides on parameters the server reads differently | requests whose objects repeat a key or have keys differing only in case, and keys differing only in case from one the gateway reads or from an argument the tool or prompt declares, are refused (`invalid params`); found and checked by fuzzing (step 14) | a server with its own notion of argument names (e.g. aliases) |
 | Path arguments leaving an allowed tree through symbolic links | path constraints are on the string (D13); servers confine their own file access (`os.Root`, `openat2` `RESOLVE_BENEATH`; the file server does), and account, sandbox and SELinux domain bound what any path reaches; with `landlock` (D19), the kernel bounds the instance to its trees, following the real hierarchy | servers that follow links without confining themselves, within what their account, domain and (with `landlock`) ruleset may access |
 | Access revoked while activity goes on | grants and decisions apply when a call starts (D12); updates of subscribed resources are decided again; instances can be stopped (Cockpit, control API) | a call in progress runs to its end; a privileged call is not stopped halfway |
-| Malicious/compromised backend | per-backend SELinux domain, no access to gateway/OPA sockets, systemd sandboxing (memory and task limits), no network by default, per-session MCS; with `landlock` (D19) the instance's trees and ports, our own servers restricting themselves in any case | what its own domain and ruleset allow (a profile drafted too wide) |
+| Malicious/compromised backend | per-backend SELinux domain (AppArmor profile on SLES 15, D26), no access to gateway/OPA sockets, systemd sandboxing (memory and task limits), no network by default, per-session MCS (not with AppArmor: uids, the sandbox and Landlock instead); with `landlock` (D19) the instance's trees and ports, our own servers restricting themselves in any case | what its own domain and ruleset allow (a profile drafted too wide); with AppArmor, the ioctls a server issues on a device it may open |
 | Compromised privileged backend (D9) | admin-only definitions, `run_as: root` explicitly, approval for every call not explicitly allowed, kernel audit, the MCP-facing part confined | root while it runs |
 | Backend phishing the user via elicitation | policy on `elicitation.create`, origin labelling, secret-field blocking | the user's judgement |
-| Cross-tenant data leakage | instance per principal (or session), MCS categories, separate Unix users where possible; with `landlock` (D19), an instance's trees per principal (the shipped `fs`: the user's home only, even for another user's world-readable files) | principals sharing a dynamic user rely on MCS and the instance split; without `landlock`, files another user made readable |
+| Cross-tenant data leakage | instance per principal (or session), MCS categories, separate Unix users where possible; with `landlock` (D19), an instance's trees per principal (the shipped `fs`: the user's home only, even for another user's world-readable files); with AppArmor (D26), which has no MCS, the uids, the sandbox and Landlock | principals sharing a dynamic user rely on MCS and the instance split (with AppArmor, on the instance split and Landlock alone); without `landlock`, files another user made readable |
 | Token theft / confused deputy | audience-bound tokens, optional certificate binding (mTLS), no token passthrough, backend creds via systemd credentials | a stolen token until it expires; an open SSE stream outlives its token (§12) |
 | Approval spoofing | approval ids from 128 random bits; decisions only over the control socket with kernel-identified approvers and approver rules, or the Cockpit page (Cockpit login) | an approver tricked into approving |
 | Policy tampering | signed bundles verified by OPA (file or bundle server; never with `--watch`), OPA in own domain, config/bundle dirs writable only by admin; OPA's socket reachable only by the gateway's account and domains (its API has no authorization of its own: whoever controls the gateway, the PEP, can skip the policy anyway) | root; the gateway's account |
@@ -2564,7 +2639,7 @@ either says about itself (client info, tool annotations).
 | Theft of principals' upstream tokens (§5.7.3) | tokens encrypted in `state_dir` under a key only the gateway reads, bound to server and principal; refresh tokens never leave the gateway and the helper; a connector gets the access token for its own server and principal only, as a credential | root; a compromised connector uses its access token until it expires |
 | Sign-in link forwarded to someone else (login confusion: another person's account bound to the principal) | the link goes only to the principal's client or their own Cockpit view; its `state` is single-use and expires (10 min); PKCE; the authorization server's consent page names the client | a principal who passes their link on, and someone who signs in with it |
 | Compromised sign-in helper | own domain, a dynamic user, reaches one host per run, no access to the token store; Landlock keeps it to its credentials and that host's port (D19) | the tokens of the one exchange or refresh it runs |
-| A server pointing the sign-in helper into the gateway's network (SSRF through its metadata) | hosts from a server's metadata are reached at public addresses only, except the server's own host and `sign_in.private_hosts`; HTTP ports only (SELinux) | through a proxy, the proxy resolves names |
+| A server pointing the sign-in helper into the gateway's network (SSRF through its metadata) | hosts from a server's metadata are reached at public addresses only, except the server's own host and `sign_in.private_hosts`; HTTP ports only (SELinux; with AppArmor, checked by the gateway before each step: 80, 443 and `servers.http_ports`, D26) | through a proxy, the proxy resolves names |
 | Telemetry disclosure | metrics only for root on the control socket; the HTTP listener is opt-in and carries counts, no names or arguments | counts per server and action to whoever reaches the listener |
 | Local user spoofing identity | kernel-provided peer credentials; `clientInfo` never trusted | — |
 
@@ -3443,6 +3518,57 @@ later).
 annotations' prefix (`mcp-gateway.io/`); whether the prefix may be empty
 for a namespace the gateway's owner trusts; whether HTTPS to a
 discovered Service (with the cluster's CA) is in scope.
+
+**D26 — SLES 15 SP7 hosts, confined with AppArmor.**
+*Decision (accepted 2026-12-07, #496, #499):* the host packages build
+for SLE 15 SP7 (`%{sle15}` in the spec), where AppArmor is the
+mandatory access control, besides SLES 16 and Leap 16 with SELinux;
+earlier service packs and Leap 15 are not targets. The gateway finds
+the host's module at start (SELinux, AppArmor or none) and decides in
+one place how an instance is confined (§5.8.1). A definition's
+confinement is one key with an entry per module,
+`confinement: {selinux, apparmor}`, defaulting to `mcpsrv_generic_t`
+and `mcp-server-generic` (`mcpsrv_http_t` and `mcp-server-http` with
+`url:`); `selinux_type` is deprecated, read as `confinement.selinux`
+until it is removed. The profiles of the gateway, OPA, the built-in
+servers, the systemd server, the generic server, the HTTP connector and
+the sign-in helper ship in `mcp-gateway-apparmor`, loaded by the
+package; the gateway sets `AppArmorProfile=` on each instance's unit
+and starts no instance whose profile is not loaded. exec runs each
+command in a child profile of its own, which the administrator keeps
+beside the command's entry. Without MCS, instances of one server are
+kept apart by uid, sandbox and Landlock, and a definition with
+`landlock:` does not start without Landlock. The ports of servers that
+speak HTTP, which SELinux's port types bound, are checked by the
+gateway: 80 and 443, the SELinux proxy ports for proxies, and
+`servers.http_ports` in `gateway.yaml`, never in a definition. The
+client's label reaches the policy as `input.principal.security_label`
+(`module`, `label`). On SLE 15 there is no `-selinux` or `-cockpit`
+subpackage, and only the systemd profile server; container mode and
+Kubernetes are unchanged.
+*Rationale:* SLES 15 hosts are widely deployed, and the gateway's host
+features (local clients, stdio servers, the system-management servers)
+are what their users want; the container image gives none of them.
+AppArmor profiles give the gateway, OPA and each server a wall
+comparable to their domains, and Landlock gives the per-instance
+separation of files that MCS gives. A server that asks for Landlock
+never runs with less. One `confinement` key keeps a definition's
+confinement in one place, with room for another module. A child profile
+per exec command makes each command a separate, reviewable grant, as
+its entry in `exec.d` is. Which ports servers reach stays the decision
+of whoever owns `gateway.yaml`.
+*Considered:* the container image only on SLES 15 (no stdio servers, no
+local clients); host packages without mandatory access control (the
+privileged servers would run as root without a profile); a profile per
+instance, generated at run time (the closest thing to MCS, but loading
+profiles needs `CAP_MAC_ADMIN` in the gateway, which could then change
+the host's confinement); AppArmor's variables or hats per instance (they
+do not separate two processes in one profile as categories do); ports
+in definitions (whoever installs a definition would decide its network).
+*Open for review:* which of the other profile servers (zypp, snapper,
+podman, firewalld, suseconnect) follow, each with its profile; when
+`selinux_type` is removed (the next minor release, by the compatibility
+rule). Not yet done: #522 to #527.
 
 ## 10. Repository layout
 
