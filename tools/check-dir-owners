@@ -1,0 +1,43 @@
+#!/bin/bash
+# Usage: tools/check-dir-owners RPM...
+#
+# Fails when a directory that holds a file of one of the RPMs is owned by
+# none of them and by no package installed here, as OBS's post-build
+# check 50-check-filelist does ("directories not owned by a package"),
+# which rpmbuild does not run. Run it where the build ran, with the build
+# dependencies installed (the CI jobs opensuse and sle15): a directory is
+# fine when one of the RPMs lists it or `rpm -qf` names an owner.
+set -euo pipefail
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+: >"$tmp/owned"
+for rpm in "$@"; do
+	case $rpm in *-debuginfo-* | *-debugsource-*) continue ;; esac
+	rpm -qp --qf '[%{FILENAMES}\n]' "$rpm" >>"$tmp/owned"
+done
+sort -u -o "$tmp/owned" "$tmp/owned"
+
+failed=0
+for rpm in "$@"; do
+	case $rpm in *-debuginfo-* | *-debugsource-*) continue ;; esac
+	# Every parent directory of the package's paths, below /.
+	rpm -qp --qf '[%{FILENAMES}\n]' "$rpm" |
+		while IFS= read -r path; do
+			d=$(dirname "$path")
+			while [ "$d" != / ] && [ "$d" != . ]; do
+				echo "$d"
+				d=$(dirname "$d")
+			done
+		done | sort -u >"$tmp/dirs"
+	missing=$(comm -23 "$tmp/dirs" "$tmp/owned" | while IFS= read -r d; do
+		rpm -qf "$d" >/dev/null 2>&1 || echo "$d"
+	done)
+	if [ -n "$missing" ]; then
+		echo "$(basename "$rpm"): directories not owned by a package:" >&2
+		echo "$missing" | sed 's/^/ - /' >&2
+		failed=1
+	fi
+done
+exit "$failed"
