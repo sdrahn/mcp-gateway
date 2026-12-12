@@ -128,7 +128,33 @@ check "and names that command only" \
 check "the doctor runs no SELinux checks" \
 	jq -e '[.[] | select(.id | startswith("selinux"))] | length == 0' /tmp/doctor.json
 
+# Profiling a new server with AppArmor (#524): a copy of the file server
+# under another name, which has no profile of its own. The run uses a
+# temporary profile in complain mode, removes it, and drafts a profile
+# that compiles and a definition that names it. (What the draft holds
+# depends on the kernel's audit records reaching the journal, which in a
+# container they may not: the VM tests on SP7 check that, #526.)
+install -m 0755 /usr/libexec/mcp-servers/mcp-server-fs /usr/libexec/mcpgw-fsprof
+mkdir -p /srv/fsprof && echo hello >/srv/fsprof/hello.txt
+cat >/etc/mcp-gateway/servers.d/fsprof.yaml <<'YAML'
+name: fsprof
+command: ["/usr/libexec/mcpgw-fsprof", "--root", "/srv/fsprof"]
+run_as: dynamic
+YAML
+mcp-gateway-admin profile --server fsprof --out /tmp/fsprof >/tmp/fsprof.txt 2>&1
+check "profile: the run completes" test "$?" = 0
+check "profile: it ran in a temporary profile in complain mode" \
+	grep -q 'AppArmor mcp-server-fsprof, new profile, complain mode (profiling, in mcp-server-prof-fsprof)' /tmp/fsprof.txt
+check "profile: the temporary profile is removed" \
+	bash -c '! grep -q "^mcp-server-prof-fsprof " /sys/kernel/security/apparmor/profiles'
+check "profile: the drafted profile compiles" \
+	apparmor_parser --quiet --skip-kernel-load --skip-cache /tmp/fsprof/mcp-server-fsprof
+check "profile: the drafted definition names it" grep -q 'apparmor: mcp-server-fsprof' /tmp/fsprof/fsprof.yaml
+cp /tmp/fsprof/fsprof.yaml /etc/mcp-gateway/servers.d/fsprof.yaml
+check "profile: the drafted definition is valid" mcp-gateway --check --policy-data=
+
 if [ "$failed" != 0 ]; then
+	cat /tmp/fsprof.txt
 	jq -c '.[] | select(.status != "ok")' /tmp/doctor.json
 	cat /tmp/doctor.err
 	journalctl -b -u mcp-gateway.service -u mcp-opa.service --no-pager | tail -50

@@ -28,8 +28,9 @@ import (
 const profileUsage = `usage: mcp-gateway-admin profile [options] --server NAME --out DIR
        mcp-gateway-admin profile [options] --server NAME --verify
 
-Runs a registered MCP server in a permissive SELinux domain (only that
-domain), calls its tools and records the SELinux denials of the run.
+On a host with AppArmor (SLES 15), see the end. Runs a registered MCP
+server in a permissive SELinux domain (only that domain), calls its
+tools and records the SELinux denials of the run.
 From them it drafts a policy module (a new domain mcpsrv_NAME_t for a
 server that has none yet, or additions to its domain) and a definition,
 with a report of what else the run suggests (network, polkit, programs
@@ -51,6 +52,15 @@ selinux-policy-devel. While it runs, it loads a temporary module
 mcpprof_NAME and turns the policy's dontaudit rules off, so that denials
 they keep silent are recorded too (both rebuild the policy); at the end
 it removes the module and turns them back on.
+
+With AppArmor, the server runs in a temporary profile in complain mode,
+mcp-server-prof-NAME: a copy of its profile, or for a server without one
+of its own the shipped abstractions. From what complain mode logs it
+drafts the profile mcp-server-NAME, or additions for
+/etc/apparmor.d/local/ of the existing one; for exec, a child profile
+for each command that has none. --verify runs in the server's profile,
+enforcing. Needs root, apparmor_parser and the gateway's profiles
+(mcp-gateway-apparmor); the profile in force is not touched.
 
 Options:
 `
@@ -83,10 +93,6 @@ func runProfile(args []string, stdout, stderr io.Writer) int {
 	}
 	if os.Geteuid() != 0 {
 		say(stderr, "mcp-gateway-admin profile needs root")
-		return 1
-	}
-	if !supervisor.SELinuxEnabled() {
-		say(stderr, "SELinux is not enabled: there is nothing to profile")
 		return 1
 	}
 	gw, _, err := config.Resolve(*configPath)
@@ -126,6 +132,15 @@ func runProfile(args []string, stdout, stderr io.Writer) int {
 	defer cancel()
 	// Cleanup runs even when the run was interrupted or timed out.
 	cleanup := context.Background()
+
+	switch supervisor.ChooseModule(gw.Supervisor.SELinux, supervisor.DetectModule()) {
+	case supervisor.ModuleSELinux:
+	case supervisor.ModuleAppArmor:
+		return profileAppArmor(ctx, cleanup, gw, orig, given, aaOptions{out: *outDir, callAll: *callAll, verify: *verify}, stdout, stderr)
+	default:
+		say(stderr, "neither SELinux nor AppArmor confines the servers here: there is nothing to profile")
+		return 1
+	}
 
 	b := *orig
 	d := profile.Domain{Server: b.Name, Type: b.SELinuxType, Exec: b.Command[0]}
