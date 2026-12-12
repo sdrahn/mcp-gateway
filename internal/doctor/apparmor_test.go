@@ -41,8 +41,9 @@ func TestAppArmorProfiles(t *testing.T) {
 		"web":  {Name: "web", URL: "https://x/mcp", SignIn: &config.SignIn{}, Confinement: config.Confinement{AppArmor: "mcp-server-http"}},
 	}
 	all := map[string]string{"mcp-gateway": "enforce", "mcp-opa": "enforce", "mcp-server-generic": "enforce",
-		"mcp-server-fs": "enforce", "mcp-server-mine": "enforce", "mcp-server-http": "enforce", "mcp-server-oauth": "enforce"}
-	if rs := AppArmorProfiles(backends, all, nil); len(rs) != 1 || rs[0].Status != OK || !strings.Contains(rs[0].Summary, "the 6 profiles") {
+		"mcp-server-fs": "enforce", "mcp-server-mine": "enforce", "mcp-server-http": "enforce", "mcp-server-oauth": "enforce",
+		"mcp-policy-render": "enforce"}
+	if rs := AppArmorProfiles(backends, all, nil); len(rs) != 1 || rs[0].Status != OK || !strings.Contains(rs[0].Summary, "the 7 profiles") {
 		t.Errorf("all loaded: %+v", rs)
 	}
 	if rs := AppArmorProfiles(backends, nil, fs.ErrPermission); len(rs) != 1 || rs[0].Status != Skip {

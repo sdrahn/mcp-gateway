@@ -1,0 +1,50 @@
+# AppArmor profile for mcp-policy-render (mcp-policy-render.service,
+# AppArmorProfile=): reads the role data below /etc/mcp-gateway/policy
+# and the shipped default, and writes its rendering for OPA to
+# /run/mcp-opa (D26, #525). It runs as root without capabilities and
+# without network (the unit); the profile keeps it to those trees, as
+# the unit's ProtectSystem=strict and ReadWritePaths= do for writing.
+# mcp-policy-render --check, run by hand or by the doctor, is not
+# confined by it: it attaches to the unit, not to the program.
+
+abi <abi/3.0>,
+include <tunables/global>
+
+profile mcp-policy-render flags=(attach_disconnected,mediate_deleted) {
+  include <abstractions/base>
+
+  /usr/{lib,libexec}/mcp-gateway/mcp-policy-render mr,
+
+  # systemd: ready (Type=notify), and the journal.
+  unix (send, connect) type=dgram,
+  /run/systemd/notify w,
+  /run/systemd/journal/socket w,
+  /run/systemd/journal/stdout rw,
+
+  # The role data and the shipped policy, read and watched (inotify).
+  /etc/mcp-gateway/ r,
+  /etc/mcp-gateway/policy/ r,
+  /etc/mcp-gateway/policy/** r,
+  /usr/share/mcp-gateway/ r,
+  /usr/share/mcp-gateway/** r,
+  # Neither the gateway's secrets nor the bundle's signing key are role
+  # data. Logged (audit), as the servers' reach for them is.
+  audit deny /etc/mcp-gateway/credentials/** rwklx,
+  audit deny /etc/mcp-gateway/bundle/** rwklx,
+
+  # The rendering: a temporary file in each directory, renamed.
+  /run/mcp-opa/ r,
+  /run/mcp-opa/** rw,
+
+  # The Go runtime.
+  owner @{PROC}/@{pid}/** r,
+  @{PROC}/sys/kernel/** r,
+  /sys/fs/cgroup/** r,
+  /sys/kernel/mm/transparent_hugepage/** r,
+  /sys/devices/system/cpu/** r,
+
+  deny network inet,
+  deny network inet6,
+
+  include if exists <local/mcp-policy-render>
+}
