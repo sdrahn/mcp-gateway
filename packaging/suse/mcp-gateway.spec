@@ -20,9 +20,13 @@
 %global _libexecdir %{_prefix}/libexec
 %define setups systemd
 %define install_targets install-apparmor
+# SLE 15 has no /usr/libexec (its %%_libexecdir is /usr/lib), so the
+# packages that install into it own it.
+%define libexecdir_owned %dir %{_libexecdir}
 %else
 %define setups systemd firewalld zypp suseconnect snapper podman
 %define install_targets install-tests install-selinux install-cockpit
+%define libexecdir_owned %{nil}
 %endif
 
 Name:           mcp-gateway
@@ -45,6 +49,10 @@ BuildRequires:  pkgconfig(systemd)
 # root of SLES 16.0 has no other owner; the file list check needs one).
 BuildRequires:  polkit
 %if 0%{?sle15}
+# Owns /etc/apparmor.d, abstractions/ and local/, where
+# mcp-gateway-apparmor installs (OBS's file list check wants an owner in
+# the build root).
+BuildRequires:  apparmor-abstractions
 BuildRequires:  apparmor-rpm-macros
 %else
 BuildRequires:  selinux-policy-devel
@@ -489,6 +497,7 @@ fi
 %{_bindir}/mcp-gateway
 %{_bindir}/mcp-gateway-admin
 %{_bindir}/mcp-connect
+%{libexecdir_owned}
 %dir %{_libexecdir}/mcp-gateway
 %{_libexecdir}/mcp-gateway/mcp-http-connector
 %{_libexecdir}/mcp-gateway/mcp-oauth-helper
@@ -546,6 +555,7 @@ fi
 %license LICENSE
 %{_bindir}/mcp-gateway
 %{_bindir}/mcp-gateway-admin
+%{libexecdir_owned}
 %dir %{_libexecdir}/mcp-gateway
 %{_libexecdir}/mcp-gateway/mcp-gateway-tools
 %{_libexecdir}/mcp-gateway/mcp-http-connector
@@ -594,6 +604,7 @@ fi
 %config %{_sysconfdir}/xdg/autostart/mcp-gateway-notify.desktop
 
 %files fs-server
+%{libexecdir_owned}
 %dir %{_libexecdir}/mcp-servers
 %{_libexecdir}/mcp-servers/mcp-server-fs
 %{_datadir}/mcp-gateway/servers.d/fs-demo.yaml
@@ -603,6 +614,7 @@ fi
 %{_datadir}/mcp-gateway/profiles/gateway-docs-mcp-docs.yaml
 
 %files exec-server
+%{libexecdir_owned}
 %dir %{_libexecdir}/mcp-servers
 %{_libexecdir}/mcp-servers/mcp-server-exec
 %{_datadir}/mcp-gateway/servers.d/exec.yaml
@@ -611,6 +623,7 @@ fi
 %dir %{_sysconfdir}/mcp-gateway/exec.d
 
 %files restarts-server
+%{libexecdir_owned}
 %dir %{_libexecdir}/mcp-servers
 %{_libexecdir}/mcp-servers/mcp-server-restarts
 %dir %{_datadir}/mcp-gateway/profiles
@@ -618,6 +631,7 @@ fi
 %{_datadir}/mcp-gateway/policy/mcp/profiles/restarts
 
 %files storage-server
+%{libexecdir_owned}
 %dir %{_libexecdir}/mcp-servers
 %{_libexecdir}/mcp-servers/mcp-server-storage
 %dir %{_datadir}/mcp-gateway/profiles
@@ -625,6 +639,7 @@ fi
 %{_datadir}/mcp-gateway/policy/mcp/profiles/storage
 
 %files tools
+%{libexecdir_owned}
 %dir %{_libexecdir}/mcp-gateway
 %{_libexecdir}/mcp-gateway/mcp-gateway-tools
 
