@@ -79,3 +79,52 @@ func TestProfileUsage(t *testing.T) {
 		}
 	}
 }
+
+// The AppArmor draft names the profile and keeps the SELinux domain; a
+// drafted inet rule turns the network on.
+func TestProfileDefinitionAppArmor(t *testing.T) {
+	dir := t.TempDir()
+	def := "name: mine\ncommand: [\"/opt/mine/bin/mine\"]\nconfinement: {selinux: mcpsrv_mine_t}\n"
+	if err := os.WriteFile(filepath.Join(dir, "mine.yaml"), []byte(def), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	backends, err := config.LoadBackends(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := backends["mine"]
+	p := profile.NewAAProfile("mine", b.Confinement.AppArmor, b.Command[0], config.DefaultAppArmorProfile, config.HTTPAppArmorProfile)
+	out, err := definitionAA(b, p, profile.AADraft{Rules: []string{"  network inet stream,"}}, &landlock.Rules{Read: []string{"/srv"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	back := filepath.Join(dir, "back")
+	if err := os.Mkdir(back, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(back, "mine.yaml"), out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := config.LoadBackends(back)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	g := got["mine"]
+	if g.Confinement.AppArmor != "mcp-server-mine" || g.Confinement.SELinux != "mcpsrv_mine_t" || !g.Network ||
+		g.Landlock == nil || !slices.Equal(g.Landlock.Read, []string{"/srv"}) {
+		t.Errorf("%+v\n%s", g, out)
+	}
+
+	rep := &profile.AAReport{Server: "mine", Profile: p, Files: []string{p.DraftFile(), "mine.yaml"},
+		Draft: profile.AADraft{Rules: []string{"  network inet stream,"}}}
+	var buf bytes.Buffer
+	if err := rep.Write(&buf); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"Server mine (-): AppArmor mcp-server-mine, new profile, complain mode (profiling, in mcp-server-prof-mine)",
+		"Drafted rules (1)", "install -m 0644 mcp-server-mine /etc/apparmor.d/", "mcp-gateway-admin profile --server mine --verify"} {
+		if !strings.Contains(buf.String(), w) {
+			t.Errorf("report lacks %q:\n%s", w, buf.String())
+		}
+	}
+}

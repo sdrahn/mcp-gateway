@@ -13,7 +13,8 @@ COPY rpms/ /tmp/rpms/
 # --nodeps: opa only, which is not a package here.
 RUN rpm -ivh --nodeps /tmp/rpms/mcp-gateway-2*.x86_64.rpm \
         /tmp/rpms/mcp-gateway-apparmor-*.rpm /tmp/rpms/mcp-gateway-fs-server-*.rpm \
-        /tmp/rpms/mcp-gateway-exec-server-*.rpm /tmp/rpms/mcp-gateway-profile-systemd-*.rpm && \
+        /tmp/rpms/mcp-gateway-exec-server-*.rpm /tmp/rpms/mcp-gateway-profile-systemd-*.rpm \
+        /tmp/rpms/mcp-gateway-tools-*.rpm && \
     rm -r /tmp/rpms
 COPY apparmor-test.sh /usr/local/bin/apparmor-test.sh
 STOPSIGNAL SIGRTMIN+3

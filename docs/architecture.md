@@ -1100,7 +1100,8 @@ start (`internal/lsm`) and uses the entry of a definition's
   `/etc/apparmor.d/local/mcp-server-exec`; a command without one is
   not executed (AppArmor denies the exec, and the server reports a
   refused command). The package ships child profiles for the commands
-  of `examples.yaml`.
+  of `examples.yaml`; `mcp-gateway-tools profile` drafts one for a
+  command from a run in complain mode (#524).
 - **Client labels:** `SO_PEERSEC` gives the client's profile and mode
   (`unconfined`, `/usr/bin/foo (enforce)`), which reaches the policy as
   `input.principal.security_label` with `module: apparmor`;
