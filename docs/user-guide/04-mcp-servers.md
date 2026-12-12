@@ -1453,6 +1453,38 @@ allow a shell or an interpreter with arguments from the caller
 (`/bin/sh -c "{cmd}"`): that is a shell again, only without the
 confinement this is for.
 
+#### Commands on SLES 15
+
+On a host with AppArmor (SLES 15 SP7), the server runs in the profile
+`mcp-server-exec`, and each command in a child profile of its own,
+defined beside the command in `/etc/apparmor.d/local/mcp-server-exec`.
+There is no shared fallback: a command without a child profile is not
+executed (AppArmor denies the exec, and the server reports a refused
+command); the other commands work. The file shipped with
+`mcp-gateway-apparmor` has the child profiles of the examples in
+`examples.yaml`; for a command you add, add a rule that moves its
+program into a child profile, and the profile, then reload:
+
+```text
+  /usr/bin/journalctl Cx -> unit-log,
+  profile unit-log {
+    include <abstractions/base>
+    /usr/bin/journalctl mr,
+    /var/log/journal/** r,
+    /run/log/journal/** r,
+  }
+```
+
+```bash
+apparmor_parser -r /etc/apparmor.d/mcp-server-exec
+mcp-gateway-admin doctor --server exec     # "exec profiles exec": commands without one
+```
+
+`mcp-gateway-admin doctor` names each command whose program has no rule
+(chapter 10), and the denials of a child profile appear under its
+server's, `AppArmor mcp-server-exec` (`mcp-server-exec//unit-log` in
+the details).
+
 ### A server with network access and an API token
 
 For a server that speaks HTTP, see [Servers that speak HTTP](#servers-that-speak-http);

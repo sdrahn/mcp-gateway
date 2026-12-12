@@ -72,6 +72,8 @@ var checkIDs = map[string]string{
 	"SELinux":             "selinux-denials",
 	"SELinux types":       "selinux-types",
 	"SELinux transitions": "selinux-transitions",
+	"AppArmor":            "apparmor-denials",
+	"AppArmor profiles":   "apparmor-profiles",
 	"TLS":                 "tls",
 	"firewall":            "firewall",
 	"approval reach":      "approval-reach",
@@ -94,12 +96,15 @@ var checkIDs = map[string]string{
 // checkPrefixes are the IDs of the checks labeled "<prefix><subject>",
 // longest prefix first.
 var checkPrefixes = []struct{ prefix, id string }{
+	{"AppArmor profile ", "apparmor-profile"},
 	{"SELinux type ", "selinux-type"},
+	{"exec profiles ", "exec-profiles"},
 	{"approver group ", "approver-group"},
 	{"identity provider ", "identity-provider"},
 	{"network view ", "network-view"},
 	{"requires ", "requires"},
 	{"SELinux ", "selinux-denials"},
+	{"AppArmor ", "apparmor-denials"},
 	{"polkit ", "polkit"},
 	{"program ", "program"},
 	{"roles ", "roles"},
@@ -866,14 +871,19 @@ var selfRestricting = []string{"mcp-server-fs", "mcp-server-exec", "mcp-docs"}
 // LandlockSuspects names Landlock as the likely cause for the servers
 // that did not start (failed) and run restricted (their definition's
 // landlock, a program that restricts itself, the connector of a url
-// server), where SELinux denied their domain nothing. A Landlock
-// refusal leaves no audit record on the 6.12 kernels: it is an EACCES
-// the server reports in its own words. denials are the SELinux denials
-// of the doctor's window, nil when it could not read them (known false).
-func LandlockSuspects(backends map[string]*config.Backend, failed []string, denials []profile.Denial, known bool) []Result {
+// server), where the security module denied their domain (SELinux) or
+// profile (AppArmor) nothing. A Landlock refusal leaves no audit record
+// on the 6.12 kernels: it is an EACCES the server reports in its own
+// words. denied are the domains or profiles the module denied something
+// in the doctor's window, nil when it could not read them (known false).
+func LandlockSuspects(backends map[string]*config.Backend, failed []string, module string, denied map[string]bool, known bool) []Result {
+	name := "SELinux"
+	if module == supervisor.ModuleAppArmor {
+		name = "AppArmor"
+	}
 	var out []Result
-	for _, name := range failed {
-		b := backends[name]
+	for _, server := range failed {
+		b := backends[server]
 		if b == nil {
 			continue
 		}
@@ -894,17 +904,23 @@ func LandlockSuspects(backends map[string]*config.Backend, failed []string, deni
 		if dom == "" {
 			dom = "mcpsrv_generic_t"
 		}
-		if known && slices.ContainsFunc(denials, func(d profile.Denial) bool { return d.Source == dom || d.Target == dom }) {
-			continue // SELinux is the first suspect, reported above
+		if module == supervisor.ModuleAppArmor {
+			dom = b.Confinement.AppArmor
+			if dom == "" {
+				dom = config.DefaultAppArmorProfile
+			}
 		}
-		r := Result{Check: "landlock " + name, Status: Warn,
-			Summary: "does not start, and SELinux denied " + dom + " nothing: Landlock is the likely cause"}
+		if known && denied[dom] {
+			continue // the security module is the first suspect, reported above
+		}
+		r := Result{Check: "landlock " + server, Status: Warn,
+			Summary: "does not start, and " + name + " denied " + dom + " nothing: Landlock is the likely cause"}
 		if !known {
-			r.Summary = "does not start; if SELinux denied " + dom + " nothing (reading the audit log needs root), Landlock is the likely cause"
+			r.Summary = "does not start; if " + name + " denied " + dom + " nothing (reading the audit log needs root), Landlock is the likely cause"
 		}
 		r.Details = []string{
 			"restricted by " + strings.Join(why, " and "),
-			"a Landlock refusal is not in the audit log: it is a \"permission denied\" (EACCES) in the server's own output, journalctl -u 'mcp-" + name + "-*'",
+			"a Landlock refusal is not in the audit log: it is a \"permission denied\" (EACCES) in the server's own output, journalctl -u 'mcp-" + server + "-*'",
 			"widen the definition's landlock with the tree the server needs (user guide, chapter 4, Landlock)",
 		}
 		out = append(out, r)
@@ -940,11 +956,12 @@ const NotifyAgent = "/usr/bin/mcp-gateway-notify"
 // themselves: by mail (notifications.email), a link to the approval page
 // (approvals.url_template, which notifications and agents hand on), or
 // desktop notifications (notifyInstalled: NotifyAgent is there). Without
-// any, approvers find them only by looking (Cockpit, mcp-gateway-admin
-// approvals), and an agent that shows nothing while it waits seems stuck
-// unless approvals.no_wait names it (roadmap step 39 stage A). Skipped
-// without the control API, which out-of-band approvals need.
-func ApprovalReach(gw *config.Gateway, notifyInstalled bool) Result {
+// any, approvers find them only by looking (Cockpit where its page is
+// installed, cockpitInstalled; mcp-gateway-admin approvals), and an agent
+// that shows nothing while it waits seems stuck unless approvals.no_wait
+// names it (roadmap step 39 stage A). Skipped without the control API,
+// which out-of-band approvals need.
+func ApprovalReach(gw *config.Gateway, notifyInstalled, cockpitInstalled bool) Result {
 	r := Result{Check: "approval reach"}
 	if gw.Approvals.ControlSocket == "-" {
 		r.Status, r.Summary = Skip, "the control API is off (approvals.control_socket: \"-\"): no out-of-band approvals"
@@ -981,12 +998,20 @@ func ApprovalReach(gw *config.Gateway, notifyInstalled bool) Result {
 	}
 	r.Status = Warn
 	r.Summary = "out-of-band approvals reach no approver by themselves: no mail (notifications.email), no approval page (approvals.url_template), no webhooks (approvals.webhooks), no desktop notifications (mcp-gateway-desktop)"
+	look := "approvers see them only in Cockpit's Approvals tab or with mcp-gateway-admin approvals (watch);"
+	if !cockpitInstalled {
+		look = "approvers see them only with mcp-gateway-admin approvals (watch): the gateway's Cockpit page is not installed (on SLES 15 there is no Cockpit; the approval page and its console, approvals.page, take its place);"
+	}
 	r.Details = []string{
-		"approvers see them only in Cockpit's Approvals tab or with mcp-gateway-admin approvals (watch);",
+		look,
 		fmt.Sprintf("agents named in approvals.no_wait (%s) are told to ask for one, others wait up to approval_timeout (%s);", noWait, gw.ApprovalTimeout),
 		"set up mail, the approval page or a webhook, or install mcp-gateway-desktop (user guide, chapter 7)"}
 	return r
 }
+
+// CockpitPage is where the gateway's Cockpit page is installed
+// (mcp-gateway-cockpit; not on SLES 15, which has no Cockpit).
+const CockpitPage = "/usr/share/cockpit/mcp-gateway"
 
 // PolkitAction is the polkit action the gateway asks for before a user
 // approves their own request over the control socket (roadmap step 40).

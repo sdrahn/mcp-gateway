@@ -515,34 +515,43 @@ func (a *adminServer) configFiles() []string {
 func execCommandFiles(backends map[string]*config.Backend) []string {
 	var files []string
 	for _, b := range backends {
-		if len(b.Command) == 0 || filepath.Base(b.Command[0]) != "mcp-server-exec" {
+		files = append(files, execCommandFilesOf(b)...)
+	}
+	slices.Sort(files)
+	return files
+}
+
+// execCommandFilesOf returns the command files of one server, none when
+// it does not run mcp-server-exec.
+func execCommandFilesOf(b *config.Backend) []string {
+	var files []string
+	if len(b.Command) == 0 || filepath.Base(b.Command[0]) != "mcp-server-exec" {
+		return nil
+	}
+	var paths []string
+	args := b.Command[1:]
+	for i := 0; i < len(args); i++ {
+		name, value, hasValue := strings.Cut(strings.TrimLeft(args[i], "-"), "=")
+		if name != "commands" || !strings.HasPrefix(args[i], "-") {
 			continue
 		}
-		var paths []string
-		args := b.Command[1:]
-		for i := 0; i < len(args); i++ {
-			name, value, hasValue := strings.Cut(strings.TrimLeft(args[i], "-"), "=")
-			if name != "commands" || !strings.HasPrefix(args[i], "-") {
-				continue
-			}
-			if !hasValue && i+1 < len(args) {
-				i++
-				value = args[i]
-			}
-			paths = append(paths, value)
+		if !hasValue && i+1 < len(args) {
+			i++
+			value = args[i]
 		}
-		if len(paths) == 0 {
-			paths = []string{"/etc/mcp-gateway/exec.d"}
-		}
-		for _, p := range paths {
-			switch fi, err := os.Stat(p); {
-			case err != nil:
-			case fi.IsDir():
-				found, _ := filepath.Glob(filepath.Join(p, "*.yaml"))
-				files = append(files, found...)
-			default:
-				files = append(files, filepath.Clean(p))
-			}
+		paths = append(paths, value)
+	}
+	if len(paths) == 0 {
+		paths = []string{"/etc/mcp-gateway/exec.d"}
+	}
+	for _, p := range paths {
+		switch fi, err := os.Stat(p); {
+		case err != nil:
+		case fi.IsDir():
+			found, _ := filepath.Glob(filepath.Join(p, "*.yaml"))
+			files = append(files, found...)
+		default:
+			files = append(files, filepath.Clean(p))
 		}
 	}
 	slices.Sort(files)

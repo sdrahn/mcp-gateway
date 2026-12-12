@@ -185,6 +185,10 @@ the same across releases; the texts may change.
 | `selinux-transitions` | | SELinux transitions |
 | `selinux-types` | | SELinux types |
 | `selinux-type` | SELinux type | SELinux type *type* |
+| `apparmor-profiles` | | AppArmor profiles |
+| `apparmor-profile` | AppArmor profile | AppArmor profile *name* |
+| `apparmor-denials` | AppArmor profile (absent when there are none) | AppArmor *profile*, AppArmor |
+| `exec-profiles` | server name | exec profiles *name* |
 | `program` | program path or name | program *path* |
 | `program-labels` | | program labels |
 | `read-only-usr` | | read-only /usr |
