@@ -47,7 +47,7 @@ tutorial follows the gateway's latest release, which CI checks too
 (`tools/check-tutorial`): the image of an older one is gone. The whole
 tutorial, with the Quadlet files of step 2 and alice's approval in a
 real browser, has been tested on SLES 16 and SL Micro 6.2 with the
-gateway's release 2.1.2: the two are one product, SL Micro with an
+gateway's release 2.2.0: the two are one product, SL Micro with an
 immutable root filesystem, and step 1 shows the one place where their
 commands differ. CI covers neither the Quadlet files nor a real browser:
 tell the project what differs on your host.*
@@ -480,12 +480,12 @@ curl -sS --cacert ~/mcp/ca.pem --resolve k3s-host.example.com:9444:127.0.0.1 \
 ## 6. The MCP server and the agent's account
 
 **The sources.** The gateway's Helm chart and the demo's MCP server come
-from the gateway's release 2.1.2:
+from the gateway's release 2.2.0:
 
 <!-- ci: run -->
 ```bash
 cd ~/mcp
-curl -fsSL https://github.com/sdrahn/mcp-gateway/archive/refs/tags/v2.1.2.tar.gz | tar -xz
+curl -fsSL https://github.com/sdrahn/mcp-gateway/archive/refs/tags/v2.2.0.tar.gz | tar -xz
 ```
 
 **The echo server.** `echo` is a small MCP server from the gateway's
@@ -498,7 +498,7 @@ from a registry.
 
 <!-- ci: run -->
 ```bash
-cd ~/mcp/mcp-gateway-2.1.2
+cd ~/mcp/mcp-gateway-2.2.0
 mkdir -p build
 podman run --rm -v "$PWD":/src:Z -w /src -e CGO_ENABLED=0 -e GOTOOLCHAIN=local \
     registry.suse.com/bci/golang:1.26 go build -o build/echo ./test/kind/echo
@@ -623,7 +623,7 @@ kubectl -n mcp-gateway create secret generic mcp-gateway-ca --from-file=ca.crt=c
 # ~/mcp/values.yaml
 image:
   repository: registry.opensuse.org/home/sdrahn/testing/containerfile/sdrahn/mcp-gateway
-  tag: 2.1.2
+  tag: 2.2.0
 secrets:
   # The demo CA, at /etc/mcp-gateway/secrets/mcp-gateway-ca/ca.crt.
   - name: mcp-gateway-ca
@@ -680,7 +680,7 @@ rbac:
 <!-- ci: run -->
 ```bash
 helm -n mcp-gateway upgrade --install mcp-gateway \
-    ~/mcp/mcp-gateway-2.1.2/deploy/helm/mcp-gateway -f ~/mcp/values.yaml
+    ~/mcp/mcp-gateway-2.2.0/deploy/helm/mcp-gateway -f ~/mcp/values.yaml
 kubectl -n mcp-gateway rollout status deploy/mcp-gateway --timeout=10m
 kubectl -n mcp-gateway get pods,svc
 ```

@@ -246,3 +246,10 @@ agents:
   max_version:
     kit: "2025-11-25"
   no_request_timeout: [kit]
+
+# On a host with AppArmor the gateway checks the ports of servers defined
+# with url, of their sign-ins and of their proxies: 80 and 443 (and proxy
+# ports for a proxy), and these. Where SELinux confines them, its policy
+# decides instead, and this list is not used.
+servers:
+  http_ports: []
