@@ -269,6 +269,11 @@ jobs:
         # OBS's post-build check 50-check-packaged-twice, which rpmbuild
         # does not run: a file in two packages needs a Conflicts between them.
         run: tools/check-packaged-twice ~/rpmbuild/RPMS/*/*.rpm
+      - name: Directories without an owner
+        # OBS's post-build check 50-check-filelist, which rpmbuild does not
+        # run either: every directory a package installs into is owned by
+        # one of the packages or by one in the build root.
+        run: tools/check-dir-owners ~/rpmbuild/RPMS/*/*.rpm
       - name: Install and smoke-test
         run: |
           # opa is a runtime dependency only; not needed for this test.
@@ -381,6 +386,11 @@ jobs:
           rpmlint -f /tmp/rpmlintrc ~/rpmbuild/RPMS/*/*.rpm
       - name: Files in two packages
         run: tools/check-packaged-twice ~/rpmbuild/RPMS/*/*.rpm
+      - name: Directories without an owner
+        # OBS's post-build check 50-check-filelist, which rpmbuild does not
+        # run either: every directory a package installs into is owned by
+        # one of the packages or by one in the build root.
+        run: tools/check-dir-owners ~/rpmbuild/RPMS/*/*.rpm
       - name: The AppArmor profiles compile with SP7's apparmor_parser
         run: apparmor/lint.sh
       - name: Install and smoke-test
