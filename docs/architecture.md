@@ -1067,6 +1067,7 @@ start (`internal/lsm`) and uses the entry of a definition's
 |---|---|---|
 | `mcpgw_t` | `mcp-gateway` | its unit |
 | `mcpopa_t` | `mcp-opa` | its unit |
+| (root's domain; it writes `mcpopa_rbac_t`) | `mcp-policy-render` | its unit (#525) |
 | `mcpsrv_<name>_t` (`confinement.selinux`) | `mcp-server-<name>` (`confinement.apparmor`, `^mcp-server-[a-z0-9-]{1,52}$`) | `AppArmorProfile=` on the instance's transient unit |
 | `mcpsrv_generic_t` | `mcp-server-generic` | the default without `confinement.apparmor` |
 | `mcpsrv_http_t`, `mcpsrv_oauth_t` | `mcp-server-http`, `mcp-server-oauth` | the default with `url:`; the sign-in helper's unit |
@@ -1076,7 +1077,10 @@ start (`internal/lsm`) and uses the entry of a definition's
   `mcp-gateway-apparmor` (`apparmor/`), loaded in `%post`; the gateway
   has no `CAP_MAC_ADMIN`, so it cannot change the host's confinement. A
   server whose profile is not loaded does not start, as one whose
-  SELinux type is missing does not. The gateway reads the loaded
+  SELinux type is missing does not. Without the gateway's profiles at
+  all, instances run in systemd's sandbox only, and privileged servers
+  do not start unless `supervisor.allow_unconfined_privileged` says so
+  (#523): no wall would be left between them and root. The gateway reads the loaded
   profiles from `/sys/kernel/security/apparmor/profiles`; where that
   list is root's only, its own label (`mcp-gateway (enforce)`) tells it
   that the package's profiles are in force.
@@ -1096,7 +1100,8 @@ start (`internal/lsm`) and uses the entry of a definition's
   `/etc/apparmor.d/local/mcp-server-exec`; a command without one is
   not executed (AppArmor denies the exec, and the server reports a
   refused command). The package ships child profiles for the commands
-  of `examples.yaml`.
+  of `examples.yaml`; `mcp-gateway-tools profile` drafts one for a
+  command from a run in complain mode (#524).
 - **Client labels:** `SO_PEERSEC` gives the client's profile and mode
   (`unconfined`, `/usr/bin/foo (enforce)`), which reaches the policy as
   `input.principal.security_label` with `module: apparmor`;
@@ -1130,10 +1135,15 @@ SELinux checks (#522): the profiles loaded and enforcing, a child
 profile for each exec command, and AppArmor's denials of the gateway's,
 OPA's and the servers' profiles from the audit log.
 
-Not yet on such a host (follow-ups of #496): refusing privileged servers
-without the gateway's profiles (#523), drafting profiles with
-`mcp-gateway-tools profile` (#524), and profiles of their own for
-`mcp-policy-render` and `mcp-landlock` (#525).
+`mcp-policy-render`, which renders the role data for OPA as root, has a
+profile of its own (#525): the role data and the shipped policy read,
+`/run/mcp-opa` written, the gateway's secrets and the bundle's signing
+key denied, no network. `mcp-landlock` has none, by design: it
+restricts itself and executes the server's program in the profile the
+instance's unit put it in, the server's (`abstractions/mcp-server` lets
+every server profile run it), so the server never runs outside that
+profile; the gateway's own profile runs it in `mcp-server-generic` for
+development mode's instances.
 
 ### 5.9 Audit
 
@@ -3572,7 +3582,7 @@ in definitions (whoever installs a definition would decide its network).
 *Open for review:* which of the other profile servers (zypp, snapper,
 podman, firewalld, suseconnect) follow, each with its profile; when
 `selinux_type` is removed (the next minor release, by the compatibility
-rule). Not yet done: #523 to #527.
+rule). Not yet done: the tests on SLES 15 SP7 itself (#526) and its minimums (#527).
 
 ## 10. Repository layout
 

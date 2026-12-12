@@ -41,17 +41,29 @@ func TestAppArmorProfiles(t *testing.T) {
 		"web":  {Name: "web", URL: "https://x/mcp", SignIn: &config.SignIn{}, Confinement: config.Confinement{AppArmor: "mcp-server-http"}},
 	}
 	all := map[string]string{"mcp-gateway": "enforce", "mcp-opa": "enforce", "mcp-server-generic": "enforce",
-		"mcp-server-fs": "enforce", "mcp-server-mine": "enforce", "mcp-server-http": "enforce", "mcp-server-oauth": "enforce"}
-	if rs := AppArmorProfiles(backends, all, nil); len(rs) != 1 || rs[0].Status != OK || !strings.Contains(rs[0].Summary, "the 6 profiles") {
+		"mcp-server-fs": "enforce", "mcp-server-mine": "enforce", "mcp-server-http": "enforce", "mcp-server-oauth": "enforce",
+		"mcp-policy-render": "enforce"}
+	if rs := AppArmorProfiles(backends, all, nil, false); len(rs) != 1 || rs[0].Status != OK || !strings.Contains(rs[0].Summary, "the 7 profiles") {
 		t.Errorf("all loaded: %+v", rs)
 	}
-	if rs := AppArmorProfiles(backends, nil, fs.ErrPermission); len(rs) != 1 || rs[0].Status != Skip {
+	if rs := AppArmorProfiles(backends, nil, fs.ErrPermission, false); len(rs) != 1 || rs[0].Status != Skip {
 		t.Errorf("not root: %+v", rs)
 	}
-	if rs := AppArmorProfiles(backends, map[string]string{"other": "enforce"}, nil); len(rs) != 1 || rs[0].Status != Fail ||
-		!strings.Contains(rs[0].Details[0], "install mcp-gateway-apparmor") {
+	if rs := AppArmorProfiles(backends, map[string]string{"other": "enforce"}, nil, false); len(rs) != 1 || rs[0].Status != Fail ||
+		!strings.Contains(rs[0].Details[0], "install mcp-gateway-apparmor") || len(rs[0].Details) != 2 {
 		t.Errorf("no package: %+v", rs)
 	}
+	// Privileged servers do not start then, unless allowed (#523).
+	backends["zypp"] = &config.Backend{Name: "zypp", Privileged: true, Confinement: config.Confinement{AppArmor: "mcp-server-generic"}}
+	if rs := AppArmorProfiles(backends, map[string]string{}, nil, false); !strings.HasSuffix(rs[0].Summary, "; the privileged servers zypp do not start") ||
+		!strings.Contains(rs[0].Details[2], "supervisor.allow_unconfined_privileged: true starts them") {
+		t.Errorf("privileged: %+v", rs)
+	}
+	if rs := AppArmorProfiles(backends, map[string]string{}, nil, true); strings.Contains(rs[0].Summary, "do not start") ||
+		!strings.Contains(rs[0].Details[2], "zypp run as root in systemd's sandbox only") {
+		t.Errorf("privileged, allowed: %+v", rs)
+	}
+	delete(backends, "zypp")
 	some := map[string]string{}
 	for k, v := range all {
 		some[k] = v
@@ -59,7 +71,7 @@ func TestAppArmorProfiles(t *testing.T) {
 	delete(some, "mcp-server-mine")
 	delete(some, "mcp-server-oauth")
 	some["mcp-server-fs"] = "complain"
-	rs := AppArmorProfiles(backends, some, nil)
+	rs := AppArmorProfiles(backends, some, nil, false)
 	if len(rs) != 3 {
 		t.Fatalf("%+v", rs)
 	}

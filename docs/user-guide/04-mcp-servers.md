@@ -243,6 +243,46 @@ mcp-gateway --check && systemctl reload mcp-gateway.service
 mcp-gateway-admin profile --server git --verify
 ```
 
+#### Profiling on SLES 15 (AppArmor)
+
+On a host with AppArmor, the same command drafts an AppArmor profile.
+It does not change the profile in force, in which other instances may
+be running. Instead, the server runs in a temporary profile
+`mcp-server-prof-NAME` in complain mode, which logs what it would refuse
+(`apparmor="ALLOWED"`) and refuses nothing:
+
+- **A server without a profile of its own** (it ran in
+  `mcp-server-generic` or `mcp-server-http`): the temporary profile is
+  the shipped abstractions every server profile includes. The draft is
+  a whole profile, `mcp-server-NAME`, and the drafted definition names
+  it in `confinement.apparmor`.
+- **A server with one** (`mcp-server-fs`, your own): the temporary
+  profile is a copy of it. The draft, `local-mcp-server-NAME`, is what
+  the run did beyond it, for `/etc/apparmor.d/local/mcp-server-NAME`.
+- **exec:** each command it ran without a child profile gets one in the
+  draft (`/usr/bin/id Cx -> id,` and `profile id { … }`). The child
+  profiles it has enforce during the run, as before; what they refused
+  is in the report's hints.
+
+```bash
+# As root, with apparmor-parser and mcp-gateway-apparmor installed:
+mcp-gateway-admin profile --server git --out git-profile
+cd git-profile
+install -m 0644 mcp-server-git /etc/apparmor.d/ && apparmor_parser -r /etc/apparmor.d/mcp-server-git
+cp git.yaml /etc/mcp-gateway/servers.d/    # after comparing it with yours
+mcp-gateway --check && systemctl reload mcp-gateway.service
+mcp-gateway-admin profile --server git --verify   # enforcing; fails on a denial
+```
+
+Each drafted rule is one access the run made: a file with the
+permissions it was used with (`/proc/<pid>` as `@{PROC}/@{pid}`;
+`owner` where the server's account owns the file), a capability, a
+socket family, a signal, a D-Bus method. The drafted definition turns
+`network` on when a rule allows `inet`. Records the draft has no rule
+for (a mount, say) are listed in the report as "not drafted". As with
+SELinux, the draft covers what the run reached and nothing more, and
+the definition's `landlock` comes from what the instance had open.
+
 ### Reviewing a server's source
 
 A profiling run sees only the code its calls reach. `mcp-gateway-admin review`

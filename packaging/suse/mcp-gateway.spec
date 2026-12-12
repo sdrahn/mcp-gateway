@@ -240,18 +240,21 @@ storage-reader lets users call the tools.
 Summary:        Commands to onboard MCP servers for mcp-gateway
 Group:          System/Management
 Requires:       %{name} = %{version}
-# profile builds the policy module it drafts and reads the audit log, on
-# hosts with SELinux only (elsewhere it refuses to run); inspect and
-# review need neither. Unconditional, it pulled the policy toolchain onto
-# hosts without the targeted policy.
+# profile builds the policy module it drafts and reads the audit log on
+# hosts with SELinux, and loads its temporary profile with
+# apparmor_parser on hosts with the gateway's AppArmor profiles (SLE 15);
+# inspect and review need neither. Unconditional, it pulled the policy
+# toolchain onto hosts without the targeted policy.
 Requires:       (selinux-policy-devel if selinux-policy-%{selinuxtype})
+Requires:       (apparmor-parser if %{name}-apparmor)
 Recommends:     audit
 
 %description tools
 The commands mcp-gateway-admin inspect, profile and review, which help
 to add an MCP server to mcp-gateway: inspect starts a server, lists its
 tools and drafts a definition and roles; profile runs a registered
-server in a permissive SELinux domain and drafts its policy module;
+server in a permissive SELinux domain (on SLE 15, an AppArmor profile in
+complain mode) and drafts its policy module (profile);
 review scans a server's source for what it does to the system.
 
 %if !0%{?sle15}
@@ -468,7 +471,7 @@ done
 %if 0%{?sle15}
 %post apparmor
 # One line: the macro takes no continued arguments.
-%apparmor_reload %{_sysconfdir}/apparmor.d/mcp-gateway %{_sysconfdir}/apparmor.d/mcp-opa %{_sysconfdir}/apparmor.d/mcp-server-generic %{_sysconfdir}/apparmor.d/mcp-server-http %{_sysconfdir}/apparmor.d/mcp-server-oauth %{_sysconfdir}/apparmor.d/mcp-server-fs %{_sysconfdir}/apparmor.d/mcp-server-exec %{_sysconfdir}/apparmor.d/mcp-server-restarts %{_sysconfdir}/apparmor.d/mcp-server-storage %{_sysconfdir}/apparmor.d/mcp-server-systemd
+%apparmor_reload %{_sysconfdir}/apparmor.d/mcp-gateway %{_sysconfdir}/apparmor.d/mcp-opa %{_sysconfdir}/apparmor.d/mcp-policy-render %{_sysconfdir}/apparmor.d/mcp-server-generic %{_sysconfdir}/apparmor.d/mcp-server-http %{_sysconfdir}/apparmor.d/mcp-server-oauth %{_sysconfdir}/apparmor.d/mcp-server-fs %{_sysconfdir}/apparmor.d/mcp-server-exec %{_sysconfdir}/apparmor.d/mcp-server-restarts %{_sysconfdir}/apparmor.d/mcp-server-storage %{_sysconfdir}/apparmor.d/mcp-server-systemd
 
 %else
 %pre profile-firewalld -f %{name}-profile-firewalld.pre
