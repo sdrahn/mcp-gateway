@@ -91,8 +91,16 @@ tools and drafts a policy module and definition from the denials, the
 definition's `landlock` from what the instance had open (chapter 4,
 "Profiling a server"; the run goes without the definition's own
 `landlock`, `--verify` runs under it). Needs root, the systemd supervisor,
-SELinux and selinux-policy-devel. Exit status 1 if the run fails (or,
-with `--verify`, on a denial), 2 on usage errors.
+SELinux and selinux-policy-devel. On a host with AppArmor, it drafts an
+AppArmor profile instead, from a run in a temporary profile in complain
+mode: a new server's whole profile, or additions for
+`/etc/apparmor.d/local/` to an existing one, with child profiles for
+exec's commands (chapter 4, "Profiling on SLES 15"). That needs root,
+apparmor_parser and `mcp-gateway-apparmor`, and the drafts directory
+holds `apparmor.json` (the records) instead of `denials.json`, which
+`review --profile` reads: it takes SELinux runs only. Exit
+status 1 if the run fails (or, with `--verify`, on a denial), 2 on usage
+errors.
 
 | Flag | Meaning |
 |---|---|

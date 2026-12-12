@@ -25,6 +25,20 @@ type AppArmorDenial struct {
 	Peer      string    `json:"peer,omitempty"`
 	Info      string    `json:"info,omitempty"`
 	Complain  bool      `json:"complain,omitempty"` // "ALLOWED": logged, not refused
+	// What a drafted rule needs beyond the above: the capability, the
+	// socket's family and type, a signal, D-Bus's bus, object path,
+	// interface, member and destination, and whether the file's owner
+	// is the process's fsuid (an "owner" rule).
+	Capability string `json:"capability,omitempty"`
+	Family     string `json:"family,omitempty"`
+	SockType   string `json:"sock_type,omitempty"`
+	Signal     string `json:"signal,omitempty"`
+	Bus        string `json:"bus,omitempty"`
+	ObjectPath string `json:"object_path,omitempty"`
+	Interface  string `json:"interface,omitempty"`
+	Member     string `json:"member,omitempty"`
+	Dest       string `json:"dest,omitempty"`
+	Owner      bool   `json:"owner,omitempty"`
 }
 
 // TopProfile is the profile a denial is of without its child profile or
@@ -36,7 +50,7 @@ func (d AppArmorDenial) TopProfile() string {
 
 var (
 	apparmorVerdict = regexp.MustCompile(`\bapparmor="(DENIED|ALLOWED)"`)
-	apparmorField   = regexp.MustCompile(`\b(operation|class|profile|label|name|requested_mask|denied_mask|requested|denied|mask|comm|peer|peer_label|info|member|interface)=("[^"]*"|[^ ']+)`)
+	apparmorField   = regexp.MustCompile(`\b(operation|class|profile|label|name|requested_mask|denied_mask|requested|denied|mask|comm|peer|peer_label|info|member|interface|capname|family|sock_type|signal|bus|path|fsuid|ouid)=("[^"]*"|[^ ']+)`)
 )
 
 // ParseAppArmor reads audit records (raw lines, one record per line) and
@@ -58,7 +72,7 @@ func ParseAppArmor(data []byte, since time.Time) []AppArmorDenial {
 			continue
 		}
 		d := AppArmorDenial{Time: t, Complain: line[m[2]:m[3]] == "ALLOWED"}
-		var member, iface string
+		var fsuid, ouid string
 		for _, f := range apparmorField.FindAllStringSubmatch(line[m[0]:], -1) {
 			v := strings.Trim(f[2], `"`)
 			switch f[1] {
@@ -87,14 +101,34 @@ func ParseAppArmor(data []byte, since time.Time) []AppArmorDenial {
 			case "info":
 				d.Info = v
 			case "member":
-				member = v
+				d.Member = v
 			case "interface":
-				iface = v
+				d.Interface = v
+			case "capname":
+				d.Capability = v
+			case "family":
+				d.Family = v
+			case "sock_type":
+				d.SockType = v
+			case "signal":
+				d.Signal = v
+			case "bus":
+				d.Bus = v
+			case "path":
+				d.ObjectPath = v
+			case "fsuid":
+				fsuid = v
+			case "ouid":
+				ouid = v
 			}
 		}
+		// Root owns what it creates and the system's files alike: an
+		// owner rule says something only for another account.
+		d.Owner = fsuid != "" && fsuid != "0" && fsuid == ouid
 		// A D-Bus record's name= is the destination; the method says more.
-		if member != "" {
-			d.Name = strings.TrimPrefix(iface+"."+member, ".")
+		if d.Member != "" {
+			d.Dest = d.Name
+			d.Name = strings.TrimPrefix(d.Interface+"."+d.Member, ".")
 		}
 		if d.Profile != "" && d.Operation != "" {
 			out = append(out, d)
