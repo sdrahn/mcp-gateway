@@ -12,6 +12,7 @@ import (
 	"github.com/sdrahn/mcp-gateway/internal/config"
 	"github.com/sdrahn/mcp-gateway/internal/landlock"
 	"github.com/sdrahn/mcp-gateway/internal/profile"
+	"github.com/sdrahn/mcp-gateway/internal/supervisor"
 )
 
 func TestDenials(t *testing.T) {
@@ -468,14 +469,17 @@ func TestReadOnlyRoot(t *testing.T) {
 func TestIdentify(t *testing.T) {
 	rs := []Result{{Check: "gateway status"}, {Check: "polkit mcp-fw"}, {Check: "SELinux type mcpsrv_x_t"},
 		{Check: "SELinux mcpsrv_fs_t"}, {Check: "SELinux"}, {Check: "program /usr/bin/x"}, {Check: "program labels"},
-		{Check: "mcp-opa.service"}, {Check: "server fs"}, {Check: "something new"}}
+		{Check: "mcp-opa.service"}, {Check: "server fs"}, {Check: "something new"},
+		{Check: "AppArmor profiles"}, {Check: "AppArmor profile mcp-server-fs"}, {Check: "AppArmor mcp-server-fs"},
+		{Check: "AppArmor"}, {Check: "exec profiles exec"}}
 	Identify(rs)
 	var got []string
 	for _, r := range rs {
 		got = append(got, r.ID+"|"+r.Subject)
 	}
 	want := "gateway-status|,polkit|mcp-fw,selinux-type|mcpsrv_x_t,selinux-denials|mcpsrv_fs_t,selinux-denials|," +
-		"program|/usr/bin/x,program-labels|,unit|mcp-opa.service,server|fs,something new|"
+		"program|/usr/bin/x,program-labels|,unit|mcp-opa.service,server|fs,something new|," +
+		"apparmor-profiles|,apparmor-profile|mcp-server-fs,apparmor-denials|mcp-server-fs,apparmor-denials|,exec-profiles|exec"
 	if strings.Join(got, ",") != want {
 		t.Errorf("got  %s\nwant %s", strings.Join(got, ","), want)
 	}
@@ -587,8 +591,8 @@ func TestLandlockSuspects(t *testing.T) {
 		"plain": {Name: "plain", Command: []string{"/opt/plain"}},
 		"web":   {Name: "web", URL: "https://x/mcp", SELinuxType: "mcpsrv_http_t", Command: []string{"/usr/libexec/mcp-gateway/mcp-http-connector"}},
 	}
-	denials := []profile.Denial{{Source: "mcpsrv_http_t", Target: "cert_t"}}
-	rs := LandlockSuspects(backends, []string{"fs", "plain", "tool", "web", "gone"}, denials, true)
+	denied := map[string]bool{"mcpsrv_http_t": true, "cert_t": true}
+	rs := LandlockSuspects(backends, []string{"fs", "plain", "tool", "web", "gone"}, supervisor.ModuleSELinux, denied, true)
 	var got []string
 	for _, r := range rs {
 		got = append(got, r.Check)
@@ -603,8 +607,17 @@ func TestLandlockSuspects(t *testing.T) {
 		!strings.Contains(rs[1].Summary, "mcpsrv_generic_t") {
 		t.Errorf("details %+v", rs)
 	}
-	if rs := LandlockSuspects(backends, []string{"web"}, nil, false); len(rs) != 1 || !strings.Contains(rs[0].Summary, "if SELinux denied") {
+	if rs := LandlockSuspects(backends, []string{"web"}, supervisor.ModuleSELinux, nil, false); len(rs) != 1 || !strings.Contains(rs[0].Summary, "if SELinux denied") {
 		t.Errorf("denials unknown: %+v", rs)
+	}
+	// With AppArmor, the profiles are the suspects' names: the default
+	// one where the definition names none.
+	backends["fs"].Confinement.AppArmor = "mcp-server-fs"
+	backends["web"].Confinement.AppArmor = "mcp-server-http"
+	rs = LandlockSuspects(backends, []string{"fs", "tool", "web"}, supervisor.ModuleAppArmor, map[string]bool{"mcp-server-http": true}, true)
+	if len(rs) != 2 || rs[0].Summary != "does not start, and AppArmor denied mcp-server-fs nothing: Landlock is the likely cause" ||
+		!strings.Contains(rs[1].Summary, "AppArmor denied mcp-server-generic nothing") {
+		t.Errorf("AppArmor %+v", rs)
 	}
 }
 
@@ -615,37 +628,44 @@ func TestApprovalReach(t *testing.T) {
 	gw := &config.Gateway{ApprovalTimeout: 2 * time.Minute}
 	gw.Approvals.ControlSocket = "/run/mcp-gateway/control.sock"
 	gw.Approvals.NoWait = []string{"kit"}
-	r := ApprovalReach(gw, false)
+	r := ApprovalReach(gw, false, true)
 	if r.Status != Warn || !strings.Contains(r.Summary, "reach no approver by themselves") ||
 		!strings.Contains(strings.Join(r.Details, " "), "approvals.no_wait (kit) are told to ask for one, others wait up to approval_timeout (2m0s)") {
 		t.Errorf("nothing: %+v", r)
 	}
-	if r := ApprovalReach(gw, true); r.Status != OK || !strings.Contains(r.Summary, "desktop notifications") {
+	if !strings.Contains(r.Details[0], "Cockpit's Approvals tab") {
+		t.Errorf("with Cockpit: %q", r.Details[0])
+	}
+	// Without Cockpit (SLES 15) the hint does not send approvers there.
+	if r := ApprovalReach(gw, false, false); !strings.HasPrefix(r.Details[0], "approvers see them only with mcp-gateway-admin approvals (watch): the gateway's Cockpit page is not installed") {
+		t.Errorf("without Cockpit: %q", r.Details[0])
+	}
+	if r := ApprovalReach(gw, true, true); r.Status != OK || !strings.Contains(r.Summary, "desktop notifications") {
 		t.Errorf("notify agent: %+v", r)
 	}
 	gw.Approvals.Webhooks = []config.Webhook{{Name: "chat"}}
-	if r := ApprovalReach(gw, false); r.Status != OK || r.Summary != "out-of-band approvals reach approvers through webhooks (1)" {
+	if r := ApprovalReach(gw, false, true); r.Status != OK || r.Summary != "out-of-band approvals reach approvers through webhooks (1)" {
 		t.Errorf("webhook: %+v", r)
 	}
 	gw.Approvals.Webhooks = nil
 	gw.Notifications.Email.SMTP = "localhost:25"
 	gw.Approvals.URLTemplate = "https://gw/a/{id}"
-	if r := ApprovalReach(gw, false); r.Status != OK || r.Summary != "out-of-band approvals reach approvers through mail, a link to the approval page" {
+	if r := ApprovalReach(gw, false, true); r.Status != OK || r.Summary != "out-of-band approvals reach approvers through mail, a link to the approval page" {
 		t.Errorf("mail and page: %+v", r)
 	}
 	// Mail to another host without STARTTLS required: a warning.
 	gw.Notifications.Email.SMTP, gw.Notifications.Email.StartTLS = "mail.example.com:25", "auto"
-	if r := ApprovalReach(gw, false); r.Status != Warn || !strings.Contains(r.Summary, "mail goes to mail.example.com without requiring STARTTLS (notifications.email.starttls: auto)") ||
+	if r := ApprovalReach(gw, false, true); r.Status != Warn || !strings.Contains(r.Summary, "mail goes to mail.example.com without requiring STARTTLS (notifications.email.starttls: auto)") ||
 		!strings.Contains(strings.Join(r.Details, " "), "starttls: always") {
 		t.Errorf("mail without TLS: %+v", r)
 	}
 	gw.Notifications.Email.StartTLS = "always"
-	if r := ApprovalReach(gw, false); r.Status != OK {
+	if r := ApprovalReach(gw, false, true); r.Status != OK {
 		t.Errorf("mail with TLS: %+v", r)
 	}
 	gw.Notifications.Email.SMTP = "localhost:25"
 	gw.Approvals.ControlSocket = "-"
-	if r := ApprovalReach(gw, false); r.Status != Skip {
+	if r := ApprovalReach(gw, false, true); r.Status != Skip {
 		t.Errorf("control API off: %+v", r)
 	}
 	rs := []Result{r}
