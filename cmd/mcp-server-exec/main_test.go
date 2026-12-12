@@ -314,7 +314,11 @@ func TestDefinition(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	def := strings.NewReplacer("@LIBEXECDIR@", "/usr/libexec", "@DATADIR@", "/usr/share").Replace(string(in))
+	def := strings.NewReplacer("@LIBEXECDIR@", "/usr/libexec", "@DATADIR@", "/usr/share",
+		"@EXEC_CONFINEMENT@", "SELinux (mcpsrv_exec_t)").Replace(string(in))
+	if strings.Contains(def, "@") {
+		t.Fatalf("a placeholder the test does not fill: %s", def)
+	}
 	if err := os.WriteFile(filepath.Join(dir, "exec.yaml"), []byte(def), 0o644); err != nil {
 		t.Fatal(err)
 	}

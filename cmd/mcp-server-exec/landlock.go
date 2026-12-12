@@ -112,7 +112,8 @@ func sorted(set map[string]bool) []string {
 // read-only (ProtectSystem=strict) but for /tmp and /dev, which are
 // private, and the home directories as the definition says; /run is the
 // host's, read-only and as it is now (a flag such as /run/reboot-needed
-// created later is seen). SELinux (mcpsrv_exec_t) may refuse more.
+// created later is seen). The security module (SELinux's mcpsrv_exec_t,
+// AppArmor's command profiles) may refuse more.
 func writeHostPaths(w io.Writer, cmds landlock.Rules) {
 	merge := func(a, b []string) string {
 		set := map[string]bool{}
@@ -137,5 +138,5 @@ func writeHostPaths(w io.Writer, cmds landlock.Rules) {
 	_, _ = fmt.Fprintln(w, "  run:  ", merge(landlock.Base.Exec, cmds.Exec))
 	_, _ = fmt.Fprintln(w, "  write:", merge(landlock.Base.Write, cmds.Write))
 	_, _ = fmt.Fprintln(w, "  the unit keeps the host's file system read-only (ProtectSystem=strict), /tmp and /dev private;")
-	_, _ = fmt.Fprintln(w, "  /run is the host's, read-only and current (e.g. /run/reboot-needed); SELinux (mcpsrv_exec_t) may refuse more")
+	_, _ = fmt.Fprintln(w, "  /run is the host's, read-only and current (e.g. /run/reboot-needed); SELinux (mcpsrv_exec_t) or AppArmor (the command's profile) may refuse more")
 }
