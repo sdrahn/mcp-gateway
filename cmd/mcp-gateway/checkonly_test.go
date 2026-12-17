@@ -49,7 +49,9 @@ notifications:
 	}
 	var logs bytes.Buffer
 	done := make(chan error, 1)
-	go func() { done <- run(slog.New(slog.NewTextHandler(&logs, nil)), cfg, true, filepath.Join(dir, "policy")) }()
+	go func() {
+		done <- run(slog.New(slog.NewTextHandler(&logs, nil)), cfg, true, filepath.Join(dir, "policy"))
+	}()
 	select {
 	case err := <-done:
 		if err != nil && strings.Contains(err.Error(), "loading configuration") {
