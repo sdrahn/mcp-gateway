@@ -211,8 +211,16 @@ func TestPosts(t *testing.T) {
 	b.ch <- again
 	// Resolved: to the hooks that got the approval.
 	b.ch <- broker.Event{Type: "resolved", ID: "a-1"}
-	if r = next(t, chatGot); r.kind != "resolved" || !strings.Contains(string(r.body), `"id":"a-1"`) {
+	if r = next(t, chatGot); r.kind != "resolved" || !strings.Contains(string(r.body), `"id":"a-1"`) ||
+		strings.Contains(string(r.body), `"reason"`) {
 		t.Errorf("resolved %s %s", r.kind, r.body)
+	}
+	// Ended by a policy change (#600): the reason and the decision.
+	b.ch <- broker.Event{Type: "resolved", ID: "a-2", Reason: "policy", Decision: "deny"}
+	for _, got := range []chan received{chatGot, ticketsGot} {
+		if r = next(t, got); r.kind != "resolved" || !strings.Contains(string(r.body), `"reason":"policy","decision":"deny"`) {
+			t.Errorf("resolved by the policy %s %s", r.kind, r.body)
+		}
 	}
 	select {
 	case r := <-ticketsGot:

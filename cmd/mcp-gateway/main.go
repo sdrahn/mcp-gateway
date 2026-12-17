@@ -671,7 +671,11 @@ func run(log *slog.Logger, configPath string, checkOnly bool, policyData string)
 		defer stopStatus()
 	}
 	go r.WatchPolicy(ctx, reloader.Interval, opa.Fingerprint, func() {
-		auditLog.Event("mcp-policy-change", true, map[string]string{"revision": bundleRevisions(ctx, opa)})
+		rev := bundleRevisions(ctx, opa)
+		auditLog.Event("mcp-policy-change", true, map[string]string{"revision": rev})
+		// The approvals pending are decided again with the new policy
+		// (#600).
+		r.RecheckApprovals(ctx, rev)
 	}, mergeSignals(ctx, watchPolicyFiles(ctx, log, policyData, policydata.RenderDir, shippedPolicy), opaStatus))
 	if revs := bundleRevisions(ctx, opa); revs != "" {
 		log.Info("policy bundles", "revisions", revs)

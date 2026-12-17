@@ -206,6 +206,15 @@ type Event struct {
 	// approval, notice or review item when it is another one's (remote.go):
 	// shown here, but announced by mail and webhooks there only.
 	Replica string `json:"replica,omitempty"`
+	// Rechecked marks the "pending" event of an approval that a changed
+	// policy still asks for (Recheck): approvers it names now and did not
+	// before are told about it.
+	Rechecked bool `json:"rechecked,omitempty"`
+	// Reason, for "resolved", is "policy" when a changed policy decided
+	// the call instead of a person (Recheck), with Decision "allow" or
+	// "deny"; empty otherwise.
+	Reason   string `json:"reason,omitempty"`
+	Decision string `json:"decision,omitempty"`
 }
 
 // Subscribe returns a channel of pending approval events and a function
@@ -284,7 +293,19 @@ type Pending struct {
 	// comes first.
 	Waiting bool `json:"waiting"`
 
-	result chan *pep.Grant // nil grant: denied; nil channel: no call waits
+	result chan answer // nil channel: no call waits
+	// recheck decides the call again when the policy changes (Recheck);
+	// nil for an approval restored from an earlier run or another
+	// replica's.
+	recheck func(context.Context) (pep.Decision, bool)
+}
+
+// answer is what the call waiting for an approval gets: the grant of a
+// person's decision (nil: denied), or the decision of a changed policy
+// that no longer asks for the approval (Recheck).
+type answer struct {
+	grant  *pep.Grant
+	policy *pep.Decision
 }
 
 // Approver is a human deciding on approvals: through the control API,
@@ -707,8 +728,8 @@ func (b *Broker) viaURL(ctx context.Context, el Elicitor, in pep.Input, ask pep.
 	}()
 	for {
 		select {
-		case g := <-p.result:
-			return g, nil
+		case a := <-p.result:
+			return a.result()
 		case e := <-opened:
 			if e.err != nil {
 				return nil, fmt.Errorf("broker: elicitation failed: %w", e.err)
@@ -728,8 +749,8 @@ func (b *Broker) viaOOB(ctx context.Context, el Elicitor, in pep.Input, ask pep.
 	defer func() { b.endWait(p, err) }()
 	b.notifyOOB(el, in, p.ID)
 	select {
-	case g := <-p.result:
-		return g, nil
+	case a := <-p.result:
+		return a.result()
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -775,9 +796,9 @@ func (b *Broker) addPending(in pep.Input, ask pep.AskSpec, c pep.Channel, waitin
 	if ttl <= 0 {
 		ttl = b.timeout()
 	}
-	var result chan *pep.Grant
+	var result chan answer
 	if waiting {
-		result = make(chan *pep.Grant, 1)
+		result = make(chan answer, 1)
 	}
 	b.mu.Lock()
 	b.pruneExpired()
@@ -789,6 +810,7 @@ func (b *Broker) addPending(in pep.Input, ask pep.AskSpec, c pep.Channel, waitin
 			p.OverRate = ask.OverRate
 			p.Expires = now.Add(ttl)
 			p.result = result
+			p.recheck = ask.Recheck
 			p.Waiting = waiting
 			b.persistPending()
 			b.publishPending(p, false)
@@ -815,6 +837,7 @@ func (b *Broker) addPending(in pep.Input, ask pep.AskSpec, c pep.Channel, waitin
 		Expires:   now.Add(ttl),
 		Waiting:   waiting,
 		result:    result,
+		recheck:   ask.Recheck,
 	}
 	b.mu.Lock()
 	b.pending[p.ID] = p
@@ -1238,7 +1261,7 @@ func (b *Broker) decide(id string, p *Pending, approve bool, scope, by, via stri
 		}
 		if err != nil {
 			if c.result != nil {
-				c.result <- nil
+				c.result <- answer{}
 			}
 			return nil, err
 		}
@@ -1251,7 +1274,7 @@ func (b *Broker) decide(id string, p *Pending, approve bool, scope, by, via stri
 	b.log.Info("approval resolved", "id", id, "approved", approve, "by", by, "scope", scope, "waiting", c.result != nil, "via", via)
 	b.auditApproval(id, approve, c.Principal, c.Server, c.Name, by, scope, c.Channel, via, c.Proposal, c.OverRate)
 	if c.result != nil {
-		c.result <- g
+		c.result <- answer{grant: g}
 	}
 	return g, nil
 }

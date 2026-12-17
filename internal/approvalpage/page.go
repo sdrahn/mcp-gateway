@@ -689,7 +689,7 @@ func (pg *Page) show(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := pg.Broker.GetPending(r.Context(), s.Approver, r.PathValue("id"))
 	if err != nil {
-		pg.page(w, http.StatusNotFound, "No such approval", "This approval is unknown, already decided or expired, or not yours to decide.", s)
+		pg.page(w, http.StatusNotFound, "No such approval", "This approval is unknown, already decided (by a person, or by the policy after it changed) or expired, or not yours to decide.", s)
 		return
 	}
 	args := ""
@@ -714,7 +714,7 @@ func (pg *Page) decide(w http.ResponseWriter, r *http.Request) {
 	_, err := pg.Broker.ResolveVia(r.Context(), s.Approver, id, approve, scope, Via)
 	switch {
 	case errors.Is(err, broker.ErrNotFound), errors.Is(err, broker.ErrForbidden):
-		pg.page(w, http.StatusNotFound, "No such approval", "This approval is unknown, already decided or expired, or not yours to decide; nothing was decided.", s)
+		pg.page(w, http.StatusNotFound, "No such approval", "This approval is unknown, already decided (by a person, or by the policy after it changed) or expired, or not yours to decide; nothing was decided.", s)
 	case errors.Is(err, broker.ErrBadScope):
 		pg.page(w, http.StatusBadRequest, "Refused", "The approval does not offer the scope "+scope+"; nothing was decided.", s)
 	case err != nil:

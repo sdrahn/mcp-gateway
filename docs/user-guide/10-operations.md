@@ -183,7 +183,7 @@ at `/metrics`.
 | `mcp_gateway_instance_failures_total{server,stage}` | counter | instances that failed to start (`start`) or exited without being stopped (`exit`) |
 | `mcp_gateway_token_expiries_total` | counter | HTTP streams ended because the token that opened them expired (chapter 5) |
 | `mcp_gateway_limit_refusals_total{limit}` | counter | sessions and instances refused at a limit (`sessions`, `instances_per_principal`, `instances`; chapter 3) |
-| `mcp_gateway_approvals_decided_total{decision}` | counter | approvals decided (`approve`, `deny`) |
+| `mcp_gateway_approvals_decided_total{decision}` | counter | approvals decided (`approve`, `deny`; `policy-allow`, `policy-deny` when a policy change decided the call) |
 | `mcp_gateway_approvals_pending` | gauge | approvals waiting for a decision |
 | `mcp_gateway_sessions`, `mcp_gateway_instances` | gauge | client sessions, running server instances |
 | `mcp_gateway_restart_pending` | gauge | `1` after an update until the gateway is restarted |
