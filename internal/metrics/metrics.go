@@ -41,7 +41,7 @@ var (
 		"Backend instances that failed to start (stage start) or exited without being stopped (stage exit), by server.",
 		"server", "stage")
 	ApprovalsDecided = NewCounter("mcp_gateway_approvals_decided_total",
-		"Approvals decided by a person, by decision (approve, deny).",
+		"Approvals decided, by decision (approve, deny: by a person; policy-allow, policy-deny: by a changed policy).",
 		"decision")
 	LimitRefusals = NewCounter("mcp_gateway_limit_refusals_total",
 		"Sessions and backend instances refused because a limit was reached, by limit (sessions, instances_per_principal, instances).",

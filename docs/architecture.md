@@ -486,6 +486,29 @@ Then:
 
 `form` approvals are not persisted: they live in the client's dialog.
 
+**A policy change decides pending approvals again** (#600). When the
+policy fingerprint changes (the check that also sends
+`notifications/tools/list_changed`), the broker has each `url` and `oob`
+approval asked for in this run decided again, as its call would be if it
+arrived now (`AskSpec.Recheck`, set by the router: the principal's
+grants, without taking a stored `once` grant, and an
+`approval_over_rate` rate checked without counting the call). A decision
+other than `ask` ends the approval: no grant is made, the waiting call
+goes on with that decision (a held call of 2025-06-18 at once, a round
+of 2026-07-28 next time), `resolved` carries `"reason": "policy"` and
+the decision, and the audit records `mcp-approval` with
+`decided_by=policy`, the reason and the bundles' revision. An `ask`
+keeps the approval (id, waiting call) with the policy's prompt and
+scopes (the session scope only where it was offered), announced again
+(`Event.Rechecked`): mail goes to the recipients the notify rules name
+now and were not mailed before; the event streams, filtered by the
+approver rules, show it to new approvers and report it `resolved` to
+those who may no longer decide. Approvals restored from an earlier run
+have no call to decide and stay for the next attempt; each replica
+decides its own. A later round of 2026-07-28 that the policy decides
+without an approval also ends the approval it parked, as the
+`approval_over_rate` case did before.
+
 **How the `url` and `oob` channels work.** Both create a *pending
 approval* with an unguessable id, visible through the control API
 (§5.10). With `url`, the client receives a URL-mode `elicitation/create`

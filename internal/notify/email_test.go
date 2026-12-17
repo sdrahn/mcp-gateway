@@ -462,3 +462,53 @@ func TestEmailPreview(t *testing.T) {
 		}
 	}
 }
+
+// changingPolicy names the recipients a test sets.
+type changingPolicy struct {
+	mu    sync.Mutex
+	names []string
+}
+
+func (c *changingPolicy) Strings(context.Context, string, any) ([]string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.names), nil
+}
+
+// An approval a changed policy still asks for (#600) is mailed to the
+// approvers it names now and was not mailed to before, and only to them.
+func TestEmailRechecked(t *testing.T) {
+	sent := make(chan []string, 4)
+	pol := &changingPolicy{names: []string{"user:alice"}}
+	e, _ := NewEmail(config.Email{SMTP: "x:25", From: "gw@x", To: "{user}"}, pol, nil)
+	e.Send = func(_ context.Context, to []string, _ []byte) error { sent <- to; return nil }
+	events := make(chan broker.Event, 4)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go e.Run(ctx, events)
+	p := pending()
+	next := func(want string) {
+		t.Helper()
+		select {
+		case to := <-sent:
+			if strings.Join(to, ",") != want {
+				t.Fatalf("to %v, want %s", to, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("no mail to %s", want)
+		}
+	}
+	events <- broker.Event{Type: "pending", ID: p.ID, New: true, Pending: &p}
+	next("alice")
+	pol.mu.Lock()
+	pol.names = []string{"user:alice", "user:bob"}
+	pol.mu.Unlock()
+	events <- broker.Event{Type: "pending", ID: p.ID, Rechecked: true, Pending: &p}
+	next("bob")
+	events <- broker.Event{Type: "pending", ID: p.ID, Rechecked: true, Pending: &p}
+	select {
+	case to := <-sent:
+		t.Fatalf("mailed again to %v", to)
+	case <-time.After(100 * time.Millisecond):
+	}
+}

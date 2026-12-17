@@ -206,7 +206,11 @@ type Event struct {
 	Call    *Call  `json:"call,omitempty"`
 	URL     string `json:"url,omitempty"` // the approval page
 	// Callback is where a decision goes, signed as the post is.
-	Callback string    `json:"callback,omitempty"`
+	Callback string `json:"callback,omitempty"`
+	// Reason, for "resolved", is "policy" when a policy change decided
+	// the call instead of a person, with Decision "allow" or "deny".
+	Reason   string    `json:"reason,omitempty"`
+	Decision string    `json:"decision,omitempty"`
 	Time     time.Time `json:"time"`
 }
 
@@ -257,7 +261,7 @@ func (h *Hooks) Run(ctx context.Context) {
 				for i := range h.Hooks {
 					hk := &h.Hooks[i]
 					if posted[ev.ID][hk.Name] {
-						go h.post(ctx, hk, Event{Type: "resolved", Gateway: h.Gateway, ID: ev.ID, Time: h.now()})
+						go h.post(ctx, hk, Event{Type: "resolved", Gateway: h.Gateway, ID: ev.ID, Reason: ev.Reason, Decision: ev.Decision, Time: h.now()})
 					}
 				}
 				delete(posted, ev.ID)

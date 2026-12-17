@@ -302,11 +302,13 @@ func (cc *controlClient) watchOnce(stdout, stderr io.Writer, raw, first bool, kn
 			continue
 		}
 		var ev struct {
-			Type    string          `json:"type"`
-			ID      string          `json:"id"`
-			New     bool            `json:"new"`
-			Pending *broker.Pending `json:"pending"`
-			URL     string          `json:"url"`
+			Type     string          `json:"type"`
+			ID       string          `json:"id"`
+			New      bool            `json:"new"`
+			Pending  *broker.Pending `json:"pending"`
+			URL      string          `json:"url"`
+			Reason   string          `json:"reason"`
+			Decision string          `json:"decision"`
 		}
 		if json.Unmarshal([]byte(data), &ev) != nil {
 			continue
@@ -336,8 +338,13 @@ func (cc *controlClient) watchOnce(stdout, stderr io.Writer, raw, first bool, kn
 		case "resolved":
 			p, ok := known[ev.ID]
 			delete(known, ev.ID)
+			why := "decided or expired"
+			if ev.Reason == "policy" {
+				// A policy change decided the call (#600).
+				why = "the policy now decides: " + map[string]string{"allow": "allowed", "deny": "refused"}[ev.Decision]
+			}
 			if ok {
-				sayf(stdout, "%s gone    %s %s for %s (decided or expired)", when, ev.ID, target(p), p.Principal.Sub)
+				sayf(stdout, "%s gone    %s %s for %s (%s)", when, ev.ID, target(p), p.Principal.Sub, why)
 			} else {
 				sayf(stdout, "%s gone    %s", when, ev.ID)
 			}

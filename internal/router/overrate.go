@@ -33,15 +33,28 @@ func (s *Session) overRate(t *callTarget, dec pep.Decision, later bool) pep.Deci
 			return pep.Decision{Effect: pep.Deny, Reason: "rate limit exceeded"}
 		}
 	}
-	rate, over := s.r.limiter.Exceeded("approval_over_rate\x00"+key, ob.OverRates)
-	if !over {
-		return dec
+	dec, rate := s.overRateAsk(t, dec, ob)
+	if rate != "" {
+		t.overRate = rate
 	}
-	t.overRate = rate.String()
+	return dec
+}
+
+// overRateAsk turns dec, an allow with approval_over_rate rates ob, into
+// the ask for an approval if one of them is reached; rate is the rate
+// reached ("" if none). It changes nothing: a policy change decides a
+// waiting call again with it (recheck).
+func (s *Session) overRateAsk(t *callTarget, dec pep.Decision, ob *pep.Compiled) (_ pep.Decision, rate string) {
+	p := s.snapshotPrincipal()
+	r, over := s.r.limiter.Exceeded("approval_over_rate\x00"+rateKey(p, t), ob.OverRates)
+	if !over {
+		return dec, ""
+	}
+	rate = r.String()
 	return pep.Decision{Effect: pep.Ask, Obligations: dec.Obligations, Ask: &pep.AskSpec{
 		Channel:  pep.ChannelOOB,
-		Prompt:   fmt.Sprintf("Rate %s reached for %s on %s %s: allow this call?", t.overRate, p.Sub, t.resource.Server, t.resource.Name),
+		Prompt:   fmt.Sprintf("Rate %s reached for %s on %s %s: allow this call?", rate, p.Sub, t.resource.Server, t.resource.Name),
 		Scopes:   []string{"once"},
-		OverRate: t.overRate,
-	}}
+		OverRate: rate,
+	}}, rate
 }

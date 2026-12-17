@@ -177,6 +177,10 @@ type apiEvent struct {
 	New     bool            `json:"new,omitempty"`
 	Pending *broker.Pending `json:"pending,omitempty"`
 	URL     string          `json:"url,omitempty"`
+	// Reason and Decision, for "resolved": "policy" and "allow" or "deny"
+	// when a policy change decided the call instead of a person.
+	Reason   string `json:"reason,omitempty"`
+	Decision string `json:"decision,omitempty"`
 }
 
 // apiEvents streams the approvals a may decide on, first the pending
@@ -230,7 +234,14 @@ func (pg *Page) apiEvents(w http.ResponseWriter, r *http.Request, a broker.Appro
 				}
 			case ev.Type == "resolved" && sent[ev.ID]:
 				delete(sent, ev.ID)
-				if !write(apiEvent{Type: ev.Type, ID: ev.ID}) {
+				if !write(apiEvent{Type: ev.Type, ID: ev.ID, Reason: ev.Reason, Decision: ev.Decision}) {
+					return
+				}
+			case ev.Type == "pending" && sent[ev.ID]:
+				// Shown, but not the caller's to decide any more (the
+				// policy changed): gone for them.
+				delete(sent, ev.ID)
+				if !write(apiEvent{Type: "resolved", ID: ev.ID}) {
 					return
 				}
 			}

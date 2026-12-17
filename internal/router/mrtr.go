@@ -281,16 +281,18 @@ func (s *Session) decideModern(ctx context.Context, t *callTarget, decisionID st
 	dec, grantID := s.withOnce(ctx, &in, r)
 	if grantID == nil {
 		// Over an approval_over_rate rate: an approval (overrate.go). A
-		// later round of a call waiting for one checks the rate again; if
-		// the call fits now, its approval is no longer asked for.
+		// later round of a call waiting for one checks the rate again.
 		waiting := st.Approval != "" && dec.Effect == pep.Allow &&
 			dec.Obligations != nil && len(dec.Obligations.ApprovalOverRate) > 0
 		dec = s.overRate(t, dec, waiting)
-		if waiting && dec.Effect == pep.Allow {
-			s.r.Broker.Withdraw(st.Approval, p)
-		}
 	}
 	if dec.Effect != pep.Ask {
+		if st.Approval != "" && grantID == nil {
+			// A later round that the policy decides without an approval
+			// now (a policy change, the rate no longer reached): the
+			// approval it parked is no longer asked for (#600).
+			s.r.Broker.EndByPolicy(st.Approval, p, dec)
+		}
 		return dec, grantID, in, nil
 	}
 	if r == nil {
@@ -299,6 +301,9 @@ func (s *Session) decideModern(ctx context.Context, t *callTarget, decisionID st
 	ask := *dec.Ask
 	// No session: no grant for the session.
 	ask.Scopes = slices.DeleteFunc(slices.Clone(ask.Scopes), func(sc string) bool { return sc == "session" })
+	// A policy change decides the call again while its approval is
+	// pending (#600).
+	ask.Recheck = s.recheck(t, decisionID)
 	switch {
 	case st.Form:
 		if res, ok := r.response("approval"); ok {

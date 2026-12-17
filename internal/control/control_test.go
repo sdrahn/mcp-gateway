@@ -649,6 +649,24 @@ func TestEvents(t *testing.T) {
 	if ev := next(); ev.Type != "resolved" || ev.ID != id {
 		t.Fatalf("got %+v (bob's approval must not show)", ev)
 	}
+	// One that a policy change ends shows as resolved by the policy
+	// (#600).
+	aliceUID := uint32(1001)
+	go func() {
+		_, _ = s.Broker.Approve(context.Background(), nopElicitor{}, pep.Input{
+			Principal: principal.Principal{Sub: "alice", UID: &aliceUID, SessionID: "s1"}, Action: "tools.call",
+			Resource: pep.Resource{Server: "fs", Kind: "tool", Name: "delete_file"},
+		}, pep.AskSpec{Channel: pep.ChannelOOB, Scopes: []string{"once"},
+			Recheck: func(context.Context) (pep.Decision, bool) { return pep.Decision{Effect: pep.Allow}, true }})
+	}()
+	ev := next()
+	if ev.Type != "pending" || ev.Pending == nil || ev.Pending.Name != "delete_file" {
+		t.Fatalf("got %+v", ev)
+	}
+	s.Broker.Recheck(context.Background(), "")
+	if got := next(); got.Type != "resolved" || got.ID != ev.ID || got.Reason != "policy" || got.Decision != "allow" {
+		t.Fatalf("got %+v", got)
+	}
 }
 
 type fakeReview struct {

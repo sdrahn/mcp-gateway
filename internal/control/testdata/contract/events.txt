@@ -1,5 +1,6 @@
 # GET /v1/events: data of each event
 # Fields may be added, never renamed or removed (docs/architecture.md, D10).
+decision
 id
 new
 notice
@@ -61,6 +62,7 @@ pending.proposal.warnings
 pending.scopes
 pending.server
 pending.waiting
+reason
 review
 review.action
 review.approval_id

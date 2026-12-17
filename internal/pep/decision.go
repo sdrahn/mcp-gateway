@@ -155,6 +155,12 @@ type AskSpec struct {
 	// (obligation approval_over_rate). Set by the gateway, never by
 	// policy.
 	OverRate string `json:"-"`
+	// Recheck, if set, decides the call again as if it arrived now: the
+	// broker calls it for the approval it keeps pending when the policy
+	// changes (Broker.Recheck). A decision other than ask ends the
+	// approval; false (the policy could not decide: an error) keeps it.
+	// Set by the gateway, never by policy.
+	Recheck func(context.Context) (Decision, bool) `json:"-"`
 }
 
 // Obligations are extra conditions attached to an allow; see

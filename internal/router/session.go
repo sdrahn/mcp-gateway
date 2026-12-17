@@ -1499,6 +1499,8 @@ func (s *Session) decide(ctx context.Context, t *callTarget, decisionID string) 
 		// outlast its session.
 		ask.Scopes = slices.DeleteFunc(slices.Clone(ask.Scopes), func(sc string) bool { return sc == "session" })
 	}
+	// A policy change decides the call again while it waits (#600).
+	ask.Recheck = s.recheck(t, decisionID)
 	// The server's preview (approval_preview): a refusal ends the call
 	// before anyone is asked, an account goes with the approval.
 	refusal, account := s.preview(ctx, t, in)
@@ -1516,7 +1518,13 @@ func (s *Session) decide(ctx context.Context, t *callTarget, decisionID string) 
 	stop := s.reportWaiting(t)
 	g, err := s.r.Broker.Approve(ctx, s.elicitorFor(ctx), in, ask)
 	stop()
+	var byPolicy *broker.PolicyDecided
 	switch {
+	case errors.As(err, &byPolicy):
+		// The policy changed and no longer asks: its decision, with the
+		// grants it was made with.
+		in.Grants = s.r.Broker.Grants(p, t.resource.Server, t.resource.Name)
+		return byPolicy.Decision, nil, in
 	case errors.Is(err, broker.ErrNoChannel):
 		return pep.Decision{Effect: pep.Deny, Reason: fmt.Sprintf("approval via %s required but not available", dec.Ask.Channel)}, nil, in
 	case err != nil:

@@ -997,6 +997,10 @@ type approvalEvent struct {
 	Notice  *broker.Notice  `json:"notice,omitempty"`
 	Review  *broker.Review  `json:"review,omitempty"`
 	URL     string          `json:"url,omitempty"` // the approval page
+	// Reason and Decision, for "resolved": "policy" and "allow" or "deny"
+	// when a policy change decided the call instead of a person.
+	Reason   string `json:"reason,omitempty"`
+	Decision string `json:"decision,omitempty"`
 }
 
 // verdictRequest is the body of POST /v1/reviews/{id}.
@@ -1161,7 +1165,14 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request, a broker.Approve
 				}
 			case ev.Type == "resolved" && sent[ev.ID]:
 				delete(sent, ev.ID)
-				if !write(approvalEvent{Type: ev.Type, ID: ev.ID}) {
+				if !write(approvalEvent{Type: ev.Type, ID: ev.ID, Reason: ev.Reason, Decision: ev.Decision}) {
+					return
+				}
+			case ev.Type == "pending" && sent[ev.ID]:
+				// Shown, but not the caller's to decide any more (the
+				// policy changed): gone for them.
+				delete(sent, ev.ID)
+				if !write(approvalEvent{Type: "resolved", ID: ev.ID}) {
 					return
 				}
 			case ev.Type == "notice" && ev.Notice != nil && s.Broker.MayReadNotice(r.Context(), a, *ev.Notice):

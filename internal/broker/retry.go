@@ -85,7 +85,8 @@ const (
 	Decided
 	// Gone: the approval is not pending (any more): decided while no
 	// retry waited, so its grant is stored for the call (TakeOnce,
-	// Grants), or denied, expired or unknown.
+	// Grants), or denied, expired or unknown; or ended by a changed
+	// policy (Recheck), which the call then asks itself.
 	Gone
 )
 
@@ -113,7 +114,7 @@ func (b *Broker) Await(ctx context.Context, id string, who principal.Principal, 
 		}
 		return nil, Waiting
 	}
-	ch := make(chan *pep.Grant, 1)
+	ch := make(chan answer, 1)
 	p.result, p.Waiting = ch, true
 	b.persistPending()
 	b.publishPending(p, false)
@@ -122,8 +123,8 @@ func (b *Broker) Await(ctx context.Context, id string, who principal.Principal, 
 	t := time.NewTimer(wait)
 	defer t.Stop()
 	select {
-	case g := <-ch:
-		return g, Decided
+	case a := <-ch:
+		return a.outcome()
 	case <-t.C:
 	case <-ctx.Done():
 	}
@@ -131,7 +132,7 @@ func (b *Broker) Await(ctx context.Context, id string, who principal.Principal, 
 	if b.pending[id] != p || p.result != ch {
 		// Decided meanwhile: the decision is on its way.
 		b.mu.Unlock()
-		return <-ch, Decided
+		return (<-ch).outcome()
 	}
 	defer b.mu.Unlock()
 	if !p.Expires.After(b.now()) {

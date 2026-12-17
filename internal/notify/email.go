@@ -72,6 +72,11 @@ type Email struct {
 	host string
 	// logged holds the InfoPipe problems logged (logDirectory).
 	logged sync.Map
+	// mailed holds, per pending approval, the addresses mailed about it,
+	// so that one a changed policy still asks for (Event.Rechecked) goes
+	// to the approvers it names now and only to them.
+	mailedMu sync.Mutex
+	mailed   map[string][]string
 }
 
 // emailState is the configuration in force, with the password read from
@@ -143,8 +148,12 @@ func (e *Email) Run(ctx context.Context, events <-chan broker.Event) {
 				continue // another replica's: it mails it (several replicas)
 			}
 			switch {
-			case ev.Type == "pending" && ev.New && ev.Pending != nil:
+			case ev.Type == "pending" && (ev.New || ev.Rechecked) && ev.Pending != nil:
 				go e.notify(ctx, *ev.Pending)
+			case ev.Type == "resolved":
+				e.mailedMu.Lock()
+				delete(e.mailed, ev.ID)
+				e.mailedMu.Unlock()
 			case ev.Type == "notice" && ev.New && ev.Notice != nil:
 				go e.notifyNotice(ctx, *ev.Notice)
 			}
@@ -161,6 +170,7 @@ func (e *Email) notify(ctx context.Context, p broker.Pending) {
 		e.Log.Warn("approval mail: finding recipients failed", "id", p.ID, "err", err)
 		return
 	}
+	to = e.unmailed(p.ID, to)
 	if len(to) == 0 {
 		return
 	}
@@ -171,6 +181,24 @@ func (e *Email) notify(ctx context.Context, p broker.Pending) {
 		return
 	}
 	e.Log.Info("approval mail sent", "id", p.ID, "recipients", len(to))
+}
+
+// unmailed returns the addresses of to not mailed about approval id yet,
+// and counts them as mailed.
+func (e *Email) unmailed(id string, to []string) []string {
+	e.mailedMu.Lock()
+	defer e.mailedMu.Unlock()
+	if e.mailed == nil {
+		e.mailed = map[string][]string{}
+	}
+	var out []string
+	for _, a := range to {
+		if !slices.Contains(e.mailed[id], a) {
+			out = append(out, a)
+		}
+	}
+	e.mailed[id] = append(e.mailed[id], out...)
+	return out
 }
 
 // Recipients returns the addresses to mail about p.

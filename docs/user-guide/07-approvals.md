@@ -381,6 +381,33 @@ Pending approvals are written to `/var/lib/mcp-gateway/pending.json`.
 Remote agents that support stream resumption usually do not lose the
 call at all (chapter 5).
 
+## When the policy changes
+
+When the policy changes (the gateway notices within
+`policy.watch_interval`, as it does for the tool lists), each approval
+still pending is decided again, as if its call arrived now:
+
+- **The policy now allows the call without an approval:** the waiting
+  call runs, and the approval is gone from the inbox, the approval page
+  and the console. Nobody approved it, so no grant is made.
+- **The policy now refuses the call:** the waiting call is refused with
+  the policy's reason, and the approval is gone the same way.
+- **The policy still asks:** the approval stays, with its id and its
+  waiting call; it takes the policy's prompt and scopes. Approvers the
+  policy names now and did not before see it in their inbox and get the
+  e-mail; those it no longer names no longer see it.
+
+The audit records such an end as an `mcp-approval` with
+`decided_by=policy`, no approver, the policy's `reason` and its
+`revision`; webhooks get a `resolved` post with `"reason": "policy"`
+(below), and `mcp-gateway-admin approvals watch` prints "the policy now
+decides". An agent of MCP 2026-07-28 (below) finds its approval gone in
+its next round, which the new policy decides.
+
+Only approvals asked for since the gateway started are decided again:
+one restored from before a restart has no call to decide, and is decided
+when the agent tries again. With several replicas, each decides its own.
+
 ## Agents of MCP 2026-07-28
 
 Agents of MCP 2026-07-28 have no session for a call to wait in. For
@@ -644,7 +671,10 @@ others may read it.
 
 **Posts.** `X-MCP-Gateway-Event` says what a post is: `pending` (a new
 approval), `resolved` (one the webhook got was decided, expired or
-withdrawn), `ping` (the doctor's check). A `pending` post:
+withdrawn), `ping` (the doctor's check). A `resolved` post is `{"type":
+"resolved", "gateway", "id", "time"}`, with `"reason": "policy"` and
+`"decision": "allow"` or `"deny"` when a policy change decided the call
+instead of a person ("When the policy changes" above). A `pending` post:
 
 ```json
 {"type": "pending", "gateway": "gw1.example.com", "id": "a-7f3e9c…", "new": true,
