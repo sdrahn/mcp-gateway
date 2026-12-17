@@ -11,6 +11,52 @@ added by the pull request that makes the change. `tools/changelog show`
 prints them as the next release's section; a release writes them here.
 The sections below are released and stay as they are.
 
+## v2.3.2 — 2026-12-17
+
+Fixes for SLES 15 SP7 with AppArmor, found by testing the confinement
+on SP7 itself (#526), one of them a security fix: SP7's kernel does not
+apply AppArmor to connecting to a Unix socket, so a server's instance
+could connect to the gateway's socket and call the gateway as its user.
+The gateway now refuses such clients itself. Nothing changes on a host
+with SELinux (SLES 16, Leap 16).
+
+Upgrading from 2.3.1 needs no changes to the configuration. The update
+reloads the AppArmor profiles; restart `mcp-gateway.service` so the
+gateway runs the new check. Rules `mcp-gateway-admin exec apparmor`
+wrote before are rewritten in the new form by its next `--write`.
+
+### Fixed
+
+- `mcp-gateway --check` no longer reads the HTTPS listener's
+  certificate and key or the mail password, which only a reload needs.
+  On SLES 15, run as root in the `mcp-gateway` AppArmor profile, it was
+  refused them (`dac_override`, `dac_read_search`), and the doctor
+  counted the denials as failures (#603).
+- AppArmor (SLES 15): the child profiles `mcp-gateway-admin exec
+  apparmor` and `profile` write for commands have
+  `flags=(attach_disconnected)` and include `abstractions/nameservice`,
+  as the shipped ones do: with nscd running, a command looking up
+  accounts was refused nscd's descriptors, and the doctor counted the
+  denials. A second `exec apparmor --write` rewrites the rules it wrote
+  before (#606).
+- AppArmor (SLES 15): `mcp-server-restarts` may list `/proc` and read a
+  process's `comm`, which it needs to find the processes using replaced
+  files; `pending_restarts` listed none before (#598).
+- AppArmor (SLES 15): the `mcp-server-systemd` profile lets
+  `systemd-mcp` run `rpm`, reading its database only, and `getfacl`,
+  which its tools use for the package that owns a unit file and for a
+  file's ACLs; both were refused before (#602).
+
+### Security
+
+- AppArmor (SLES 15): the gateway refuses connections to its sockets
+  (`mcp.sock`, the control socket) from clients that run in a server's
+  profile, OPA's or the renderer's, and logs them (`local client
+  refused`). SP7's kernel does not apply AppArmor to connecting to a
+  Unix socket, so a server instance running as a member of `mcp-users`
+  could connect and call the gateway as its user. The gateway reads the
+  client's label from its process (#601).
+
 ## v2.3.1 — 2026-12-16
 
 One fix for SLES 15 SP7 with AppArmor: gateway-admin's
