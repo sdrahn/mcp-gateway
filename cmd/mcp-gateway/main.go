@@ -274,6 +274,7 @@ func run(log *slog.Logger, configPath string, checkOnly bool, policyData string)
 		if l, err = transport.ListenUnix(gw.Socket, 0o660, gw.SocketGroup); err != nil {
 			return fmt.Errorf("listening on %s: %w", gw.Socket, err)
 		}
+		refuseServerPeers(log, gw, l)
 		log.Info("listening", "socket", gw.Socket, "version", version.Version)
 	} else {
 		log.Info("container mode: no Unix socket; principals connect to the HTTP listener", "version", version.Version)
@@ -627,6 +628,7 @@ func run(log *slog.Logger, configPath string, checkOnly bool, policyData string)
 		if err != nil {
 			return fmt.Errorf("listening on %s: %w", gw.Approvals.ControlSocket, err)
 		}
+		refuseServerPeers(log, gw, cl)
 		log.Info("listening", "control", gw.Approvals.ControlSocket)
 		go func() {
 			if err := cs.Serve(ctx, cl); err != nil {
@@ -1421,6 +1423,19 @@ func warnElevated(log *slog.Logger, name string, b *config.Backend) {
 // defined with url, of their sign-ins and of their proxies itself: on a
 // host whose instances AppArmor confines, which names no ports, where
 // SELinux's policy would bound them (D26).
+// refuseServerPeers makes l refuse clients that run in a server's
+// AppArmor profile, where AppArmor confines the servers: a kernel without
+// AppArmor's af_unix mediation (SLES 15) lets them connect (#601).
+func refuseServerPeers(log *slog.Logger, gw *config.Gateway, l *transport.UnixListener) {
+	if !checksPorts(gw) {
+		return
+	}
+	l.Check = authn.RefuseServerPeers(lsm.ProcessAppArmorLabel)
+	l.Refused = func(p transport.PeerCred, err error) {
+		log.Warn("local client refused", "socket", l.Addr(), "peer_uid", p.UID, "peer_pid", p.PID, "err", err)
+	}
+}
+
 func checksPorts(gw *config.Gateway) bool {
 	return !gw.Container() && gw.Supervisor.Mode == "systemd" && supervisor.AppArmorConfines(gw.Supervisor.SELinux)
 }

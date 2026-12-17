@@ -1,10 +1,13 @@
 package transport
 
 import (
+	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/sdrahn/mcp-gateway/internal/jsonrpc"
 )
@@ -69,5 +72,49 @@ func TestHello(t *testing.T) {
 	bad := &jsonrpc.Message{JSONRPC: "2.0", Method: HelloMethod, Params: []byte(`{"version":9,"server":"fs"}`)}
 	if _, err := ParseHello(bad); err == nil {
 		t.Fatal("expected version error")
+	}
+}
+
+// A client Check refuses is closed and skipped; the next one is accepted.
+func TestListenUnixCheck(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "mcp.sock")
+	l, err := ListenUnix(path, 0o660, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = l.Close() }()
+	n := 0
+	l.Check = func(PeerCred) error {
+		n++
+		if n == 1 {
+			return errors.New("a server")
+		}
+		return nil
+	}
+	var refused []error
+	l.Refused = func(_ PeerCred, err error) { refused = append(refused, err) }
+
+	first, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Close() }()
+	second, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = second.Close() }()
+	c, err := l.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = c.Close() }()
+	if n != 2 || len(refused) != 1 {
+		t.Fatalf("checks %d, refused %v", n, refused)
+	}
+	// The refused client finds its connection closed.
+	_ = first.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, err := first.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+		t.Errorf("refused client read: %v, want EOF", err)
 	}
 }

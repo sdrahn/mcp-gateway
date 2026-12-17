@@ -64,6 +64,10 @@ profile mcp-gateway /usr/bin/mcp-gateway flags=(attach_disconnected,mediate_dele
   # security modules (internal/lsm).
   /usr/bin/getent mrix,
   owner @{PROC}/@{pid}/** r,
+  # A local client's label and uid, which its socket does not carry
+  # without af_unix mediation (#601): servers' connections are refused.
+  @{PROC}/[0-9]*/attr/{apparmor/,}current r,
+  @{PROC}/[0-9]*/status r,
   @{PROC}/sys/net/** r,
   @{PROC}/{cpuinfo,meminfo,stat,loadavg,uptime,filesystems} r,
   /sys/fs/cgroup/** r,
