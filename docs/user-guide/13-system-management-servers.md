@@ -230,7 +230,9 @@ Notes:
 - `get_file` reads any file or directory the account can read, within
   the definition's Landlock trees, and `get_file`, `get_man_page` and
   `list_log` run `getfacl`, `man` and `rpm`; the SELinux domain needs
-  rules for those (see below).
+  rules for those (see below), and so does the AppArmor profile
+  `mcp-server-systemd` on SLES 15, which runs them in itself, `rpm`
+  reading its database only (#602).
 - The setup packages' definitions restrict their instances with
   Landlock (chapter 4, "Landlock"), a second wall behind the domain:
   `systemd` reads the system's configuration and programs (`/etc`,

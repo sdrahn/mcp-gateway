@@ -1110,7 +1110,10 @@ start (`internal/lsm`) and uses the entry of a definition's
   which runs in the server's profile; denied, and logged (`audit deny`):
   the gateway's state and sockets (`/var/lib/mcp-gateway`,
   `/run/mcp-gateway`), as `neverallow` keeps them from every server
-  domain. `abstractions/mcp-server-etc` adds `/etc` read-only without
+  domain. A kernel without AppArmor's af_unix mediation (SLES 15 SP7:
+  no `network/af_unix` feature) refuses opening the sockets as files
+  but not connecting to them; the gateway refuses those clients itself
+  (see client labels, #601). `abstractions/mcp-server-etc` adds `/etc` read-only without
   the shadow files (every profile but `mcp-server-storage`'s);
   `abstractions/mcp-server-no-gateway-etc` denies the gateway's
   configuration (every profile but `mcp-server-exec`'s, which reads its
@@ -1132,9 +1135,25 @@ start (`internal/lsm`) and uses the entry of a definition's
 - **Client labels:** `SO_PEERSEC` gives the client's profile and mode
   (`unconfined`, `/usr/bin/foo (enforce)`), which reaches the policy as
   `input.principal.security_label` with `module: apparmor`;
-  `input.principal.selinux` is absent. AppArmor can restrict only
-  confined clients from the socket; the rest is the socket's mode 0660
-  and group `mcp-users`.
+  `input.principal.selinux` is absent. A kernel without af_unix
+  mediation gives no `SO_PEERSEC` (`ENOPROTOOPT`): the client's label
+  then does not reach the policy. AppArmor can restrict only confined
+  clients from the socket; the rest is the socket's mode 0660 and group
+  `mcp-users`.
+- **Servers refused on the sockets** (#601): where AppArmor confines
+  the servers, both sockets (`mcp.sock`, the control socket) close a
+  client whose label is a server's (`mcp-server-*`, also a stacked or
+  child profile of one, profiling's and `exec apparmor -learn`'s
+  temporary profiles), OPA's or the renderer's, and log it (`local
+  client refused`). The label is the socket's (`SO_PEERSEC`), else the
+  peer process's own: the gateway takes a pidfd of the `SO_PEERCRED`
+  pid, reads `/proc/<pid>/attr/apparmor/current` and the real uid, and
+  refuses unless the process is still alive (the pidfd not readable)
+  and of the peer's uid, so that a reused pid of another account cannot
+  lend its label; a label it cannot read is refused too. A server
+  cannot step out of its profile before connecting: it runs with
+  `no_new_privs`, as does everything it starts. Under SELinux the
+  policy refuses these connections in the kernel.
 
 What AppArmor does not give, and what takes its place:
 
@@ -2677,7 +2696,7 @@ either says about itself (client info, tool annotations).
 | Parser differential: policy decides on parameters the server reads differently | requests whose objects repeat a key or have keys differing only in case, and keys differing only in case from one the gateway reads or from an argument the tool or prompt declares, are refused (`invalid params`); found and checked by fuzzing (step 14) | a server with its own notion of argument names (e.g. aliases) |
 | Path arguments leaving an allowed tree through symbolic links | path constraints are on the string (D13); servers confine their own file access (`os.Root`, `openat2` `RESOLVE_BENEATH`; the file server does), and account, sandbox and SELinux domain bound what any path reaches; with `landlock` (D19), the kernel bounds the instance to its trees, following the real hierarchy | servers that follow links without confining themselves, within what their account, domain and (with `landlock`) ruleset may access |
 | Access revoked while activity goes on | grants and decisions apply when a call starts (D12); updates of subscribed resources are decided again; instances can be stopped (Cockpit, control API) | a call in progress runs to its end; a privileged call is not stopped halfway |
-| Malicious/compromised backend | per-backend SELinux domain (AppArmor profile on SLES 15, D26), no access to gateway/OPA sockets, systemd sandboxing (memory and task limits), no network by default, per-session MCS (not with AppArmor: uids, the sandbox and Landlock instead); with `landlock` (D19) the instance's trees and ports, our own servers restricting themselves in any case | what its own domain and ruleset allow (a profile drafted too wide); with AppArmor, the ioctls a server issues on a device it may open |
+| Malicious/compromised backend | per-backend SELinux domain (AppArmor profile on SLES 15, D26), no access to gateway/OPA sockets (on SLES 15, whose AppArmor does not mediate connecting to them, the gateway refuses servers' connections itself, #601), systemd sandboxing (memory and task limits), no network by default, per-session MCS (not with AppArmor: uids, the sandbox and Landlock instead); with `landlock` (D19) the instance's trees and ports, our own servers restricting themselves in any case | what its own domain and ruleset allow (a profile drafted too wide); with AppArmor, the ioctls a server issues on a device it may open |
 | Compromised privileged backend (D9) | admin-only definitions, `run_as: root` explicitly, approval for every call not explicitly allowed, kernel audit, the MCP-facing part confined | root while it runs |
 | Backend phishing the user via elicitation | policy on `elicitation.create`, origin labelling, secret-field blocking | the user's judgement |
 | Cross-tenant data leakage | instance per principal (or session), MCS categories, separate Unix users where possible; with `landlock` (D19), an instance's trees per principal (the shipped `fs`: the user's home only, even for another user's world-readable files); with AppArmor (D26), which has no MCS, the uids, the sandbox and Landlock | principals sharing a dynamic user rely on MCS and the instance split (with AppArmor, on the instance split and Landlock alone); without `landlock`, files another user made readable |

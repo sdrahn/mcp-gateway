@@ -342,8 +342,8 @@ func (p AAProfile) Profile(d AADraft) string {
 			for _, r := range c.Rules {
 				b.WriteString(indent + strings.TrimPrefix(r, "  ") + "\n")
 			}
-			fmt.Fprintf(&b, "%s%s Pix -> &%s//%s,\n%sprofile %s {\n%s  include <abstractions/base>\n",
-				indent, c.Program, p.Name, c.Name, indent, c.Name, indent)
+			fmt.Fprintf(&b, "%s%s Pix -> &%s//%s,\n%sprofile %s %s {\n%s  include <abstractions/base>\n%s  include <abstractions/nameservice>\n",
+				indent, c.Program, p.Name, c.Name, indent, c.Name, ChildFlags, indent, indent)
 			for _, r := range c.Rules {
 				b.WriteString(indent + r + "\n")
 			}
@@ -447,3 +447,11 @@ func LearnRules(records []AppArmorDenial, top string) (rules, hints []string) {
 	}
 	return rs.lines(), hints
 }
+
+// ChildFlags are the flags of a command's child profile, as the shipped
+// children of local/mcp-server-exec have them (#606): a command handed
+// descriptors from another mount namespace, as nscd's to every account
+// lookup, is refused them without attach_disconnected ("Failed name
+// lookup - disconnected path"); abstractions/nameservice, included with
+// it, lets the lookups read what they need.
+const ChildFlags = "flags=(attach_disconnected)"

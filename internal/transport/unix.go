@@ -33,6 +33,11 @@ type UnixConn struct {
 type UnixListener struct {
 	l    *net.UnixListener
 	path string
+	// Check, if set, decides whether a client may stay connected: a
+	// client it returns an error for is closed at once, Refused is told,
+	// and Accept waits for the next one.
+	Check   func(PeerCred) error
+	Refused func(PeerCred, error)
 }
 
 // ListenUnix creates the socket at path (replacing a stale one), sets its
@@ -70,18 +75,30 @@ func ListenUnix(path string, mode os.FileMode, group string) (*UnixListener, err
 	return &UnixListener{l: l, path: path}, nil
 }
 
-// Accept waits for the next client and reads its peer credentials.
+// Accept waits for the next client and reads its peer credentials;
+// clients Check refuses are closed and skipped.
 func (l *UnixListener) Accept() (*UnixConn, error) {
-	c, err := l.l.AcceptUnix()
-	if err != nil {
-		return nil, err
+	for {
+		c, err := l.l.AcceptUnix()
+		if err != nil {
+			return nil, err
+		}
+		peer, err := peerCred(c)
+		if err != nil {
+			_ = c.Close()
+			return nil, fmt.Errorf("reading peer credentials: %w", err)
+		}
+		if l.Check != nil {
+			if err := l.Check(peer); err != nil {
+				_ = c.Close()
+				if l.Refused != nil {
+					l.Refused(peer, err)
+				}
+				continue
+			}
+		}
+		return &UnixConn{UnixConn: c, Peer: peer}, nil
 	}
-	peer, err := peerCred(c)
-	if err != nil {
-		_ = c.Close()
-		return nil, fmt.Errorf("reading peer credentials: %w", err)
-	}
-	return &UnixConn{UnixConn: c, Peer: peer}, nil
 }
 
 // Close stops listening and removes the socket.

@@ -28,6 +28,17 @@ profile mcp-server-systemd flags=(attach_disconnected,mediate_deleted) {
   /usr/lib/man-db/** mrix,
   /usr/share/groff/** r,
 
+  # systemd-mcp asks rpm which package owns a unit file, and getfacl for
+  # a file's ACLs (#602): in this profile (ix), rpm reading its database
+  # only, as exec's rpm-query child does.
+  /usr/bin/rpm mrix,
+  /usr/bin/getfacl mrix,
+  /etc/rpm/{,**} r,
+  /etc/popt.d/{,**} r,
+  /usr/lib/rpm/** r,
+  /usr/lib/sysimage/rpm/** rk,
+  /var/lib/rpm/** rk,
+
   deny network inet,
   deny network inet6,
 

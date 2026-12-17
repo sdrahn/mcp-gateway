@@ -14,7 +14,9 @@ profile mcp-server-restarts flags=(attach_disconnected,mediate_deleted) {
 
   capability sys_ptrace,
   ptrace (read),
-  @{PROC}/[0-9]*/{maps,status,stat,cmdline,exe,cgroup} r,
+  # The pids: the directory itself.
+  @{PROC}/ r,
+  @{PROC}/[0-9]*/{maps,status,stat,cmdline,comm,exe,cgroup} r,
   @{PROC}/[0-9]*/map_files/ r,
 
   /usr/bin/rpm mrix,

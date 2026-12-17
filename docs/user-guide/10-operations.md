@@ -518,6 +518,7 @@ An empty `/etc/mcp-gateway/servers.d/gateway-admin.yaml` disables it.
 | `mcp-connect: … permission denied` | the user is not in `mcp-users`, or has not logged in again since: `id -nG` |
 | `… no such file or directory` | the gateway is not running: `systemctl status mcp-gateway.service` |
 | connection closes at once, AVC denial for the agent's domain | the agent runs in a confined domain not allowed to connect (chapter 9) |
+| connection closes at once, `local client refused … runs in a server's AppArmor profile` in the gateway's journal (AppArmor hosts) | the client runs in a server's profile (`mcp-server-*`), OPA's or the renderer's: servers may not connect to the gateway. An agent started from inside a server's instance, or by hand under such a profile, is refused; run it outside (#601) |
 | the agent lists no tools | the principal holds no role with permissions for the server; check the bindings and test a decision (chapter 6) |
 | the agent lacks some tools, "filtering failed; hiding what the policy cannot decide" in the gateway's journal | the policy fails deciding those tools for the principal (the line names the server, the tools and OPA's error); the doctor's `policy listing` check names them too. Fix the role data or the custom rule the error points to |
 | `unknown server "x"` | no server with that name; `mcp-gateway --check` lists how many are registered, the Servers tab in Cockpit their names |

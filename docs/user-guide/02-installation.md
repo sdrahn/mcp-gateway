@@ -89,13 +89,16 @@ SLES 15 uses AppArmor, not SELinux. Its packages differ:
   AppArmor stays as it was. The SP7 kernel then offers Landlock ABI 6
   (files, TCP ports, scoping). `mcp-gateway-admin doctor` names the
   line for the host's own list when Landlock is missing from it.
-- The SP7 kernel's AppArmor does not mediate Unix sockets beyond their
-  paths, nor D-Bus (no `unix` or `dbus` feature in
-  `/sys/kernel/security/apparmor/features`, and dbus-daemon 1.12). A
-  server's profile still keeps it from the gateway's sockets, whose
-  paths it may not write. What the systemd server may do over D-Bus is
-  decided by polkit alone (chapter 13), not by its profile's `dbus`
-  rules.
+- The SP7 kernel's AppArmor does not mediate Unix sockets, nor D-Bus
+  (no `network/af_unix` or `dbus` feature in
+  `/sys/kernel/security/apparmor/features`, and dbus-daemon 1.12): a
+  server's profile keeps it from opening the gateway's sockets as files,
+  but not from connecting to them, and an instance running as a member
+  of `mcp-users` may by the sockets' group. The gateway refuses such
+  clients itself: one whose process runs in a server's profile (or
+  OPA's) is closed at once and logged (`local client refused`, #601).
+  What the systemd server may do over D-Bus is decided by polkit alone
+  (chapter 13), not by its profile's `dbus` rules.
 - systemd 254 does not name the unit to polkit when the gateway starts
   an instance, so `50-mcp-gateway-sle15.rules` lets the gateway's account
   make the requests of `org.freedesktop.systemd1.manage-units` that name
