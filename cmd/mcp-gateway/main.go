@@ -192,7 +192,14 @@ func run(log *slog.Logger, configPath string, checkOnly bool, policyData string)
 	if used == "" {
 		used = "built-in defaults"
 	}
-	reloadFP := reloadFingerprint([]string{gw.VendorServersDir, gw.ServersDir}, reloadFiles(configPath, gw))
+	// The state a reload compares with, taken before the definitions are
+	// read. Not for --check: it reads the listener's key and the mail
+	// password too, which root may not under AppArmor's mcp-gateway
+	// profile (no dac_override; #603), and --check reloads nothing.
+	var reloadFP string
+	if !checkOnly {
+		reloadFP = reloadFingerprint([]string{gw.VendorServersDir, gw.ServersDir}, reloadFiles(configPath, gw))
+	}
 	backends, err := config.LoadBackends(gw.VendorServersDir, gw.ServersDir)
 	if err != nil {
 		return fmt.Errorf("loading backend registry: %w", err)
