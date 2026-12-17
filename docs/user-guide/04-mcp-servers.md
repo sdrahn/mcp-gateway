@@ -1531,8 +1531,9 @@ profile, and the profile, then a reload:
   /var/log/journal/** r,
   /run/log/journal/** r,
   /usr/bin/journalctl Pix -> &mcp-server-exec//unit-log,
-  profile unit-log {
+  profile unit-log flags=(attach_disconnected) {
     include <abstractions/base>
+    include <abstractions/nameservice>
     /usr/bin/journalctl mr,
     /var/log/journal/** r,
     /run/log/journal/** r,
@@ -1552,6 +1553,11 @@ full: no profile attaches to the program, so AppArmor keeps
 `Cx -> unit-log` is refused (`fork/exec …: operation not permitted`,
 `info="no new privs"` in the audit log), and `Cx -> &unit-log` is not
 found (`permission denied`, `info="profile transition not found"`).
+`attach_disconnected` and `abstractions/nameservice` let a command look
+up accounts: nscd hands it descriptors of files in its own mount
+namespace, which without the flag are refused as disconnected paths
+(`operation="file_receive"`, `info="Failed name lookup - disconnected
+path"`). `exec apparmor` and `profile` write children so (#606).
 
 ```bash
 apparmor_parser -r /etc/apparmor.d/mcp-server-exec

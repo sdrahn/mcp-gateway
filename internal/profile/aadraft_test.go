@@ -116,7 +116,7 @@ func TestDraftCommands(t *testing.T) {
 		t.Errorf("child %+v", c)
 	}
 	local := p.Profile(d)
-	for _, w := range []string{"/etc/apparmor.d/local/mcp-server-exec", "\n/var/lib/x r,\n", "\n/etc/group r,\n/usr/bin/id mr,\n/usr/bin/id Pix -> &mcp-server-exec//id,\nprofile id {\n  include <abstractions/base>\n  /etc/group r,\n  /usr/bin/id mr,\n}\n"} {
+	for _, w := range []string{"/etc/apparmor.d/local/mcp-server-exec", "\n/var/lib/x r,\n", "\n/etc/group r,\n/usr/bin/id mr,\n/usr/bin/id Pix -> &mcp-server-exec//id,\nprofile id flags=(attach_disconnected) {\n  include <abstractions/base>\n  include <abstractions/nameservice>\n  /etc/group r,\n  /usr/bin/id mr,\n}\n"} {
 		if !strings.Contains(local, w) {
 			t.Errorf("local additions lack %q:\n%s", w, local)
 		}

@@ -94,10 +94,10 @@ func TestPlanExecOwnCommands(t *testing.T) {
 		// cat has the shipped stacked rule: the server's side gets no
 		// second exec mode for it, the child's runs it.
 		"# note: exec/pressure_stall, exec/reboot_status runs /usr/bin/cat, which has a rule of its own in mcp-server-exec",
-		"  /proc/pressure/cpu r,\n  /usr/bin/sh mr,\n  /usr/bin/sh Pix -> &mcp-server-exec//sh,\n  profile sh {\n    include <abstractions/base>\n    /proc/pressure/cpu r,\n    /usr/bin/cat ix,\n    /usr/bin/sh mr,\n  }\n",
+		"  /proc/pressure/cpu r,\n  /usr/bin/sh mr,\n  /usr/bin/sh Pix -> &mcp-server-exec//sh,\n  profile sh flags=(attach_disconnected) {\n    include <abstractions/base>\n    include <abstractions/nameservice>\n    /proc/pressure/cpu r,\n    /usr/bin/cat ix,\n    /usr/bin/sh mr,\n  }\n",
 		"  /usr/bin/timedatectl Pix -> &mcp-server-exec//timedatectl,\n",
 		// env runs uptime, which has a rule of its own.
-		"  /usr/bin/env mr,\n  /usr/bin/uptime mr,\n  /usr/bin/env Pix -> &mcp-server-exec//env,\n  profile env {\n    include <abstractions/base>\n    /usr/bin/env mr,\n    /usr/bin/uptime mrix,\n  }\n",
+		"  /usr/bin/env mr,\n  /usr/bin/uptime mr,\n  /usr/bin/env Pix -> &mcp-server-exec//env,\n  profile env flags=(attach_disconnected) {\n    include <abstractions/base>\n    include <abstractions/nameservice>\n    /usr/bin/env mr,\n    /usr/bin/uptime mrix,\n  }\n",
 		// A fixed path argument is read.
 		"  /etc/os-release r,\n  /usr/bin/head mr,\n  /usr/bin/head Pix -> &mcp-server-exec//head,\n",
 		"  \"/srv/my file\" r,\n  /usr/bin/wc mr,\n",

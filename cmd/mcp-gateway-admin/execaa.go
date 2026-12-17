@@ -470,7 +470,7 @@ func execBlock(prof string, plan []execProgramRules) string {
 			b.WriteString(r + "\n")
 		}
 		fmt.Fprintf(&b, "  %s Pix -> &%s//%s,\n", p.Program, prof, p.Child)
-		fmt.Fprintf(&b, "  profile %s {\n    include <abstractions/base>\n", p.Child)
+		fmt.Fprintf(&b, "  profile %s %s {\n    include <abstractions/base>\n    include <abstractions/nameservice>\n", p.Child, profile.ChildFlags)
 		for _, r := range p.ChildRules {
 			b.WriteString("  " + r + "\n")
 		}
@@ -638,7 +638,9 @@ func (c *execAACmd) learnCommand(cmd execCommandDef) (rules, notes []string) {
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
 	file := filepath.Join(tmp, name)
-	text := "abi <abi/3.0>,\ninclude <tunables/global>\n\nprofile " + name + " flags=(complain) {\n  include <abstractions/base>\n}\n"
+	// attach_disconnected as the children it learns for: descriptors
+	// another namespace's process hands the command (nscd's) keep a name.
+	text := "abi <abi/3.0>,\ninclude <tunables/global>\n\nprofile " + name + " flags=(complain,attach_disconnected) {\n  include <abstractions/base>\n}\n"
 	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
 		return nil, []string{label + ": " + err.Error()}
 	}
