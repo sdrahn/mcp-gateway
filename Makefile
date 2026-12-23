@@ -143,6 +143,7 @@ install-gateway:
 	# none (mcp-policy-render), and the checksums of the defaults earlier
 	# packages installed there (an unchanged copy is removed on update).
 	install -d $(DESTDIR)$(SYSCONFDIR)/mcp-gateway/policy/rbac
+	install -d $(DESTDIR)$(SYSCONFDIR)/mcp-gateway/policy/rbac.d
 	install -Dm0644 policy/mcp/rbac/data.yaml $(DESTDIR)$(DATADIR)/mcp-gateway/rbac/data.yaml
 	install -Dm0644 packaging/rbac/previous-defaults.sha256 $(DESTDIR)$(DATADIR)/mcp-gateway/rbac/previous-defaults.sha256
 	install -Dm0644 systemd/mcp-gateway.service $(DESTDIR)$(UNITDIR)/mcp-gateway.service

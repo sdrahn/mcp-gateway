@@ -16,6 +16,10 @@ type policyOut struct {
 	Data     json.RawMessage `json:"data"`
 	YAML     string          `json:"yaml"`
 	Error    string          `json:"error"`
+	Mode     string          `json:"mode"`
+	Target   string          `json:"target"`
+	Merged   json.RawMessage `json:"merged"`
+	Sources  json.RawMessage `json:"sources"`
 	Written  bool            `json:"written"`
 	Problems []string        `json:"problems"`
 }
@@ -50,17 +54,16 @@ func TestPolicyShowWrite(t *testing.T) {
 	}
 	compact := func(b []byte) string { return strings.Join(strings.Fields(string(b)), "") }
 
-	// The shipped default in force.
+	// The shipped default in force: the page edits the drop-in of its own
+	// (TestPolicyDropIn); "data" is that file's, here none yet.
 	rc, po, _ := run("", "show")
-	if rc != 0 || po.Origin != "default" || po.File != def || compact(po.Data) != `{"roles":{"viewer":{"permissions":[]}}}` ||
-		!strings.Contains(po.YAML, "# shipped") {
+	if rc != 0 || po.Origin != "default" || po.File != def || po.Mode != "dropin" || compact(po.Data) != `{}` {
 		t.Fatalf("show default: %d %+v", rc, po)
 	}
-	// Saving starts data.yaml from the data.
-	rc, po, _ = run(`{"roles": {"viewer": {"permissions": []}}, "bindings": {"users": {"alice": ["viewer"]}}}`, "write")
+	// The administrator's own data.yaml, as before: saved whole.
 	yml := filepath.Join(rbac, "data.yaml")
-	if rc != 0 || !po.Written || po.File != yml || len(po.Ignored) != 0 || !strings.Contains(po.YAML, "started from "+def) {
-		t.Fatalf("write from default: %d %+v", rc, po)
+	if err := os.WriteFile(yml, []byte("roles:\n  viewer: {permissions: []}\nbindings:\n  users:\n    alice: [viewer]\n"), 0o644); err != nil {
+		t.Fatal(err)
 	}
 	// The administrator comments it; a change from the page keeps that.
 	b, _ := os.ReadFile(yml)
@@ -125,5 +128,106 @@ func TestPolicyShowWrite(t *testing.T) {
 	rc, po, _ = run("", "show")
 	if rc != 0 || po.Error == "" || po.YAML != "roles: [\n" || string(po.Data) != "null" {
 		t.Errorf("show broken: %d %+v", rc, po)
+	}
+}
+
+// Where the shipped default is in force, "policy write" stores the
+// difference in a drop-in of its own, and "policy show" tells the source
+// of each entry.
+func TestPolicyDropIn(t *testing.T) {
+	dir := t.TempDir()
+	rbac := filepath.Join(dir, "rbac")
+	if err := os.MkdirAll(rbac, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	def := filepath.Join(dir, "default.yaml")
+	if err := os.WriteFile(def, []byte("roles:\n  viewer: {permissions: []}\n  ops: {permissions: []}\nbindings:\n  groups: {wheel: [ops]}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(dir, "rbac.d", "10-site.yaml")
+	if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(other, []byte("bindings:\n  users: {carol: [viewer]}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	late := filepath.Join(dir, "rbac.d", "90-late.yaml")
+	if err := os.WriteFile(late, []byte("bindings:\n  users: {dave: [viewer]}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	saved := stdin
+	t.Cleanup(func() { stdin = saved })
+	run := func(input string, args ...string) (int, policyOut) {
+		t.Helper()
+		stdin = strings.NewReader(input)
+		var out, errb bytes.Buffer
+		rc := runPolicy(append(args, "-policy-data", filepath.Join(rbac, "data.json"), "-default-policy-data", def,
+			"-shipped-policy", filepath.Join(dir, "none")), &out, &errb)
+		var po policyOut
+		if out.Len() > 0 {
+			if err := json.Unmarshal(out.Bytes(), &po); err != nil {
+				t.Fatalf("%v: %s", err, out.String())
+			}
+		}
+		return rc, po
+	}
+	own := filepath.Join(dir, "rbac.d", "50-mcp-gateway-admin.yaml")
+
+	rc, po := run("", "show")
+	if rc != 0 || po.Mode != "dropin" || po.Target != own || !strings.Contains(string(po.Merged), `"carol"`) {
+		t.Fatalf("show: %d %+v", rc, po)
+	}
+	var src struct {
+		Bindings map[string]map[string]map[string]struct {
+			File      string
+			Layer     string
+			Removable bool
+		}
+	}
+	if err := json.Unmarshal(po.Sources, &src); err != nil {
+		t.Fatal(err)
+	}
+	if s := src.Bindings["groups"]["wheel"]["ops"]; s.Layer != "base" || !s.Removable {
+		t.Errorf("wheel: %+v", s)
+	}
+	if s := src.Bindings["users"]["carol"]["viewer"]; s.Layer != "dropin" || s.File != other || !s.Removable {
+		t.Errorf("carol: %+v", s)
+	}
+	// A drop-in read after ours cannot be taken away by it.
+	if s := src.Bindings["users"]["dave"]["viewer"]; s.Layer != "dropin" || s.Removable {
+		t.Errorf("dave: %+v", s)
+	}
+
+	// A binding is written to the drop-in only; the default is as it was.
+	rc, po = run(`{"bindings": {"users": {"alice": ["viewer"]}}}`, "write")
+	if rc != 0 || !po.Written || po.File != own || po.Mode != "dropin" {
+		t.Fatalf("write: %d %+v", rc, po)
+	}
+	b, err := os.ReadFile(own)
+	if err != nil || !strings.Contains(string(b), "alice: [viewer]") || strings.Contains(string(b), "carol") {
+		t.Errorf("drop-in: %v\n%s", err, b)
+	}
+	if _, err := os.Stat(filepath.Join(rbac, "data.yaml")); err == nil {
+		t.Error("data.yaml written")
+	}
+	rc, po = run("", "show")
+	if rc != 0 || !strings.Contains(string(po.Merged), `"alice"`) || !strings.Contains(string(po.Data), `"alice"`) || strings.Contains(string(po.Data), "carol") {
+		t.Errorf("show after: %d %+v", rc, po)
+	}
+
+	// A removal of a shipped binding, checked on what the files make
+	// together: a binding to a role that does not exist is refused.
+	rc, po = run(`{"remove": {"bindings": {"groups": {"wheel": ["ops"]}}}, "bindings": {"users": {"alice": ["viewer"]}}}`, "write")
+	if rc != 0 || !po.Written || strings.Contains(string(po.Merged), `"wheel"`) {
+		t.Errorf("remove: %d %+v", rc, po)
+	}
+	rc, po = run(`{"bindings": {"users": {"alice": ["nope"]}}}`, "write")
+	if rc != exitRefused || po.Written || !strings.Contains(strings.Join(po.Problems, " "), `unknown role "nope"`) {
+		t.Errorf("unknown role: %d %+v", rc, po)
+	}
+	// Raw YAML for the drop-in: an unknown key is refused, naming the file.
+	rc, po = run("rolez: {}\n", "write", "--yaml")
+	if rc != exitRefused || !strings.Contains(strings.Join(po.Problems, " "), "50-mcp-gateway-admin.yaml") {
+		t.Errorf("unknown key: %d %+v", rc, po)
 	}
 }

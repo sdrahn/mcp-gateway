@@ -63,13 +63,23 @@ func InForceOr(path, def string) (string, []string) {
 	return file, ignored
 }
 
-// ReadOr is Read of the file InForceOr picks.
+// ReadOr is Read of the file InForceOr picks, with the administrator's
+// drop-ins (rbac.d next to the directory of path, DropIns) merged into it.
 func ReadOr(path, def string) (file string, data []byte, ignored []string, err error) {
 	if f, _ := InForceOr(path, def); f == def {
 		file, data, _, err = Read(def)
-		return file, data, nil, err
+	} else {
+		file, data, ignored, err = Read(path)
 	}
-	return Read(path)
+	if err != nil || !slices.Contains(Names, filepath.Base(path)) {
+		return file, data, ignored, err
+	}
+	files, err := DropIns(DropInDir(filepath.Dir(path)))
+	if err != nil {
+		return file, nil, ignored, err
+	}
+	data, err = Merge(data, files)
+	return file, data, ignored, err
 }
 
 // Read reads the role data in force for path (InForce) as JSON, which is

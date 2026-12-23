@@ -529,6 +529,7 @@ fi
 %dir %{_sysconfdir}/mcp-gateway/bundle
 %dir %{_sysconfdir}/mcp-gateway/policy
 %dir %{_sysconfdir}/mcp-gateway/policy/rbac
+%dir %{_sysconfdir}/mcp-gateway/policy/rbac.d
 # The administrator's role data: no file is installed (the default is in
 # %{_datadir}/mcp-gateway/rbac); owned, so that rpm neither replaces nor
 # removes one, nor saves it as .rpmsave.

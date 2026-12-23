@@ -550,16 +550,28 @@ mcp-gateway-admin policy write [--yaml] [--dry-run] [--policy-data FILE] < DATA
 ```
 
 `show` prints the role data in force as JSON: `{"file", "origin"
-("yaml", "json" or "default"), "ignored", "data", "yaml"}`, with
-`"yaml"` the file's text (or the data converted, for a `data.json`
+("yaml", "json" or "default"), "ignored", "data", "yaml", "mode",
+"target", "dropins", "merged", "sources"}`. Where the shipped default is
+in force, `"mode"` is `"dropin"`: `"data"` and `"yaml"` are those of the
+drop-in `"target"` (`rbac.d/50-mcp-gateway-admin.yaml`, chapter 6), the
+file `write` writes; otherwise `"file"`, and the target is the file in
+force. `"merged"` is the role data with the drop-ins merged in (present
+when there are drop-ins or the mode is `"dropin"`), and `"sources"` says
+for each role, approver key and binding (`bindings.users|groups.NAME.ROLE`)
+`{"file", "layer", "removable"}`: the file it comes from, its layer
+(`own`: the target, `base`: the shipped default, `dropin`: another
+drop-in) and whether a removal in the target takes it away. `"yaml"` is the file's text (or the data converted, for a `data.json`
 without `data.yaml`, which is no longer read: shown for saving as
 `data.yaml`), and
 `"error"` and the text instead of `"data"` when the file does not parse.
 `write` reads role data on standard input (JSON; with `--yaml`, YAML)
 and checks it against the schema; JSON is merged into `data.yaml` next
 to `--policy-data`, keeping the comments and order of what it does not
-change, YAML is written as it is. It prints `{"file", "written",
-"problems", "data", "yaml", "ignored"}`; `--dry-run` only checks. Exit
+change, YAML is written as it is. In mode `"dropin"` it writes the drop-in
+(and creates `rbac.d`), and the schema checks what the files make together
+(`"merged"`, which the what-if comparison of chapter 6 takes, not `"data"`).
+It prints `{"file", "mode", "written", "problems", "data", "merged",
+"yaml", "ignored"}`; `--dry-run` only checks. Exit
 status 1 if the data does not parse or the schema refuses it (nothing is
 written). Cockpit's role editor uses both (chapter 8).
 

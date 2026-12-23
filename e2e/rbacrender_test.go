@@ -123,6 +123,47 @@ func TestRenderedRoleData(t *testing.T) {
 	if text, isErr := read(); isErr || text != "hello yaml" {
 		t.Fatalf("after broken data.yaml, read: %q %v", text, isErr)
 	}
+
+	// A drop-in (rbac.d next to rbac/, skipped by OPA itself): data.yaml
+	// binds the reader only; the drop-in adds the writer role, then
+	// removes it again.
+	writeFile(t, yml, "roles:\n"+reader+writer+"bindings:\n  users:\n    "+me.Username+": [reader]\n")
+	renderWith(t, render, src, rendered, 0)
+	deadline = time.Now().Add(15 * time.Second)
+	for {
+		if text, isErr := write(); isErr && strings.Contains(text, "no matching permission") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("data.yaml without the writer binding is not in force")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	drop := filepath.Join(filepath.Dir(src), "rbac.d", "50-local.yaml")
+	writeFile(t, drop, "bindings:\n  users:\n    "+me.Username+": [writer]\n")
+	renderWith(t, render, src, rendered, 0)
+	deadline = time.Now().Add(15 * time.Second)
+	for {
+		if _, isErr := write(); !isErr {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the drop-in's binding is not in force")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	writeFile(t, drop, "remove:\n  bindings:\n    users: {"+me.Username+": [writer]}\n")
+	renderWith(t, render, src, rendered, 0)
+	deadline = time.Now().Add(15 * time.Second)
+	for {
+		if text, isErr := write(); isErr && strings.Contains(text, "no matching permission") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the drop-in's removal is not in force")
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 }
 
 // renderWith runs mcp-policy-render and checks its exit status.

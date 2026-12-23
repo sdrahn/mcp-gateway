@@ -46,6 +46,7 @@ ExecStart=/usr/bin/opa run --server \
     --set=decision_logs.console=true \
     --set=decision_logs.mask_decision=/mcp/log/mask \
     --ignore rbac \
+    --ignore rbac.d \
     --ignore '*.json' \
     $OPA_EXTRA_ARGS \
     /usr/share/mcp-gateway/policy \

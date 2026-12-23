@@ -59,7 +59,50 @@ approvers:
 The role data is YAML, `data.yaml`: comments (`#`) say why a role
 allows what it does or who asked for a binding. Until you write one, the
 shipped default `/usr/share/mcp-gateway/rbac/data.yaml` is in force;
-your file replaces it as a whole.
+your file replaces it as a whole. To add to the role data in force
+instead of replacing it, use [drop-ins](#drop-ins-your-additions).
+
+### Drop-ins: your additions
+
+Files `*.yaml` in `/etc/mcp-gateway/policy/rbac.d/` (next to `rbac/`,
+not in it) are merged into the role data in force, in the order of
+their names, so the shipped default stays in force and its later
+changes still apply. The package installs the directory, empty. A drop-in has the keys of the role data and
+`remove`:
+
+```yaml
+# /etc/mcp-gateway/policy/rbac.d/50-local.yaml
+bindings:
+  users:
+    schubi: [tukit-operator]     # added to the roles schubi has
+roles:
+  my-role:                       # a role of that name is replaced
+    permissions:
+      - {server: fs, tool: 'read_*'}
+approvers:
+  fs: ['role:admin']             # the list of this key is replaced
+remove:                          # taken away first, then the above is added
+  bindings:
+    groups: {wheel: [admin]}     # wheel loses admin; [] drops the name
+  roles: [old-role]
+  approvers: [default]
+```
+
+- `bindings` add roles to a user or group (nothing is lost, a role is
+  not listed twice); `roles` replace a role of the same name;
+  `approvers` replace the list of each key named.
+- The merged result is what the schema checks (`mcp-gateway --check-policy-data`,
+  the doctor): a finding names the drop-in that caused it, and a
+  drop-in that does not parse or has an unknown key is an error that
+  keeps the last rendering in force.
+- `mcp-policy-render.service` merges and watches `rbac.d` as it
+  watches `rbac/`; it logs `merged drop-in <file>` when it renders.
+- Signed bundles: `mcp-policy-bundle` renders the role data with
+  `mcp-policy-render` where that is installed (on the gateway host), so
+  the bundle carries it with the drop-ins merged in. Built elsewhere
+  without the renderer (for example in CI), it takes `rbac/data.yaml`
+  only and no drop-ins; merge them into it first. A bundle server of your
+  own serves OPA's format, which knows no drop-ins.
 
 Role data in JSON, `data.json`, was read until 1.6 (deprecated since
 1.6) and is **no longer read since 1.7**. A `data.json` without a
@@ -548,10 +591,14 @@ user nor their agent can approve the agent's calls.
 
 ## Changing the policy
 
-Edit `/etc/mcp-gateway/policy/rbac/data.yaml` (or use the Policy tab in
-Cockpit, chapter 8; `data.json` is no longer read since 1.7). Until you write one, the shipped
-default is in force; start from a copy of it, which then replaces it as a
-whole (the default's later changes no longer apply):
+To add a binding or a role and keep the shipped default in force, write a
+[drop-in](#drop-ins-your-additions): the Policy tab in Cockpit (chapter 8)
+does so as long as there is no `data.yaml` of yours, in
+`rbac.d/50-mcp-gateway-admin.yaml`. To change the role data as a whole, edit
+`/etc/mcp-gateway/policy/rbac/data.yaml` (`data.json` is no longer read
+since 1.7). Until you write one, the shipped default is in force; start from a
+copy of it, which then replaces it as a whole (the default's later changes no
+longer apply):
 
 ```bash
 cp /usr/share/mcp-gateway/rbac/data.yaml /etc/mcp-gateway/policy/rbac/data.yaml
@@ -607,7 +654,8 @@ the control API, as root or an admin:
 ```bash
 cp /etc/mcp-gateway/policy/rbac/data.yaml /tmp/rbac.yaml && vi /tmp/rbac.yaml
 # The control API takes JSON: the edited copy as the gateway reads it.
-mcp-gateway-admin policy write --yaml --dry-run </tmp/rbac.yaml | jq .data >/tmp/rbac.json
+# .merged where drop-ins are in force, else .data
+mcp-gateway-admin policy write --yaml --dry-run </tmp/rbac.yaml | jq '.merged // .data' >/tmp/rbac.json
 curl -s --unix-socket /run/mcp-gateway/control.sock \
     --data-binary @/tmp/rbac.json http://localhost/v1/policy/whatif |
     jq -r '.changes[] | "\(.principal) \(.server) \(.kind) \(.name): \(.before) -> \(.after)"'

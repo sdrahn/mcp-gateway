@@ -35,7 +35,8 @@ type Source struct {
 	Rel     string   // its directory, relative to the role data's ("." for the top)
 	File    string   // the file in force
 	Ignored []string // the files next to it that are not
-	JSON    []byte   // its content as JSON
+	JSON    []byte   // its content as JSON, the drop-ins merged in
+	DropIns []string // the drop-ins merged into the top's (rbac.d), in order
 }
 
 // A Plan is what the role data below a directory renders to.
@@ -68,6 +69,7 @@ type Plan struct {
 func PlanRender(dir, def, shippedDir string) (Plan, error) {
 	var p Plan
 	var errs []error
+	dropDir := DropInDir(dir)
 	topJSON := false
 	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -106,7 +108,7 @@ func PlanRender(dir, def, shippedDir string) (Plan, error) {
 			}
 			return nil
 		}
-		if err := p.add(rel, file, ignored, shippedDir); err != nil {
+		if err := p.add(rel, file, ignored, shippedDir, dropDir); err != nil {
 			errs = append(errs, err)
 		}
 		return nil
@@ -116,7 +118,7 @@ func PlanRender(dir, def, shippedDir string) (Plan, error) {
 	}
 	if !slices.ContainsFunc(p.Sources, func(s Source) bool { return s.Rel == "." }) && def != "" && !topJSON {
 		if _, err := os.Stat(def); err == nil {
-			if err := p.add(".", def, nil, shippedDir); err != nil {
+			if err := p.add(".", def, nil, shippedDir, dropDir); err != nil {
 				errs = append(errs, err)
 			}
 			// The top first, as the walk has it.
@@ -134,7 +136,7 @@ func PlanRender(dir, def, shippedDir string) (Plan, error) {
 
 // add adds file, the role data in force in the directory rel, to the
 // plan; the top's (".") is checked against the schema.
-func (p *Plan) add(rel, file string, ignored []string, shippedDir string) error {
+func (p *Plan) add(rel, file string, ignored []string, shippedDir, dropDir string) error {
 	f, data, _, err := Read(file)
 	if err != nil {
 		return err
@@ -146,7 +148,19 @@ func (p *Plan) add(rel, file string, ignored []string, shippedDir string) error 
 	if _, ok := v.(map[string]any); !ok {
 		return fmt.Errorf("%s: not an object", f)
 	}
-	p.Sources = append(p.Sources, Source{Rel: rel, File: f, Ignored: ignored, JSON: data})
+	src := Source{Rel: rel, File: f, Ignored: ignored, JSON: data}
+	if rel == "." {
+		drops, err := DropIns(dropDir)
+		if err != nil {
+			return err
+		}
+		if src.JSON, err = Merge(data, drops); err != nil {
+			return err
+		}
+		src.DropIns = drops
+		data = src.JSON
+	}
+	p.Sources = append(p.Sources, src)
 	if rel != "." {
 		return nil
 	}

@@ -195,13 +195,17 @@
             <section>
                 <details id="rbac-raw">
                     <summary>Edit the role data as YAML</summary>
-                    <p class="muted">Roles, permissions, bindings and approver rules (user guide,
+                    <p class="muted" id="rbac-raw-note">Roles, permissions, bindings and approver rules (user guide,
                     chapter 6), saved to data.yaml as written here, comments included.</p>
                     <textarea id="rbac-yaml" rows="20" spellcheck="false" aria-label="Role data (YAML)"></textarea>
                     <div class="actions">
                         <button id="rbac-save">Save</button>
                         <button id="rbac-reset" class="secondary">Discard changes</button>
                     </div>
+                </details>
+                <details id="rbac-merged" hidden>
+                    <summary>The role data in force, drop-ins merged (read-only)</summary>
+                    <textarea id="rbac-merged-text" rows="20" spellcheck="false" readonly aria-label="Merged role data (JSON)"></textarea>
                 </details>
             </section>
         </div>

@@ -625,6 +625,9 @@ opa_pid=$(systemctl show -p MainPID --value mcp-opa.service)
 check "mcp-policy-render.service watches the role data" systemctl is-active --quiet mcp-policy-render.service
 check "OPA skips rbac/ and loads the rendering as data.mcp.rbac" \
 	bash -c 'tr "\0" " " </proc/$1/cmdline | grep -qF -- "--ignore rbac" && tr "\0" " " </proc/$1/cmdline | grep -qF "mcp.rbac:/run/mcp-opa/rbac"' _ "$opa_pid"
+check "the directory of the role data's drop-ins is installed" test -d /etc/mcp-gateway/policy/rbac.d
+check "OPA skips rbac.d (the drop-ins, --ignore rbac.d)" \
+	bash -c 'tr "\0" " " </proc/$1/cmdline | grep -qF -- "--ignore rbac.d"' _ "$opa_pid"
 check "OPA reads no data in JSON (--ignore *.json, since 1.7)" \
 	bash -c 'tr "\0" " " </proc/$1/cmdline | grep -qF -- "--ignore *.json"' _ "$opa_pid"
 ls -ldZ /run/mcp-opa/rbac /run/mcp-opa/rbac/* 2>&1 | sed 's/^/  /'

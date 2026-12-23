@@ -134,6 +134,13 @@ func (r renderer) render(verbose bool) int {
 	for _, f := range removed {
 		r.say("removed %s", f)
 	}
+	if len(written) > 0 {
+		for _, s := range p.Sources {
+			for _, f := range s.DropIns {
+				r.say("merged drop-in %s", f)
+			}
+		}
+	}
 	if err != nil {
 		r.say("%s: %v", name, err)
 		return 1
@@ -178,7 +185,8 @@ func (r renderer) check() int {
 }
 
 // watch renders, tells systemd it is ready, and renders again after each
-// change below r.src (and of r.src itself, watched in its parent) and of
+// change below r.src (and of r.src itself, watched in its parent), in its
+// drop-ins (rbac.d) and of
 // the shipped default (in its directory) until
 // ctx ends. A change during a render is not lost: the watcher keeps it
 // for the next round. Role data that does not parse is reported and
@@ -191,6 +199,9 @@ func (r renderer) watch(ctx context.Context, notify func(string) error) int {
 	defer func() { _ = fsw.Close() }()
 	dirs := func() []string {
 		d := append(fswatch.Tree(r.src), filepath.Dir(r.src))
+		if dd := policydata.DropInDir(r.src); dd != "" {
+			d = append(d, dd)
+		}
 		if r.def != "" {
 			d = append(d, filepath.Dir(r.def))
 		}

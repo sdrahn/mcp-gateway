@@ -164,22 +164,91 @@ Cockpit: `mcp-gateway-admin tasks` (chapter 10, "Clients and tasks").
   bundle, and the active bundle revisions.
 - **Role bindings**: which users and groups hold which roles; add and
   remove bindings. The file in force is named (`data.yaml`, `data.json`,
-  or the shipped default). Saving always writes
-  `/etc/mcp-gateway/policy/rbac/data.yaml`: a change made here is merged
-  into it, and the comments and order of everything else stay as they
-  are. Where only `data.json` existed, or the shipped default was in
-  force, `data.yaml` is new and in force from then on; the page then
-  names `data.json` as ignored (you may remove it; the page does not).
+  or the shipped default). Where the shipped default is in force, the
+  page writes only the difference, to the drop-in
+  `/etc/mcp-gateway/policy/rbac.d/50-mcp-gateway-admin.yaml` (chapter 6,
+  "Drop-ins"): the default stays in force and follows the package's
+  updates. Every role in the list names where it comes from when that is
+  not this file: "shipped default", or the name of a drop-in. A role of
+  the default, or of a drop-in read before this one (by name, so
+  `10-…` before `50-…`), can be removed: the page then writes a
+  `remove:` entry into its drop-in. A role from a drop-in read after it
+  (`90-…`) is shown locked: change it in that file. Where you have a
+  `data.yaml` of your own, saving writes that, as before: a change made
+  here is merged into it, and the comments and order of everything else
+  stay as they are (drop-ins next to it are merged in and shown, locked).
+  Where only `data.json` existed, `data.yaml` is new and in force from
+  then on; the page then names `data.json` as ignored (you may remove
+  it; the page does not).
+
   Role data in JSON is no longer read since 1.7, and the gateway denies
   every request until it is converted (chapter 6): the page shows it,
   says so, and offers **Convert to YAML** (`mcp-gateway-admin policy
   convert`), which writes `data.yaml` with the same data; saving does
   the same.
+
+  An example for the order. The files are merged in this order, each
+  one on top of the result of the files before it. The first, the
+  shipped default, has a binding for the group `wheel`:
+
+  ```yaml
+  # /usr/share/mcp-gateway/rbac/data.yaml (an excerpt)
+  roles:
+    admin:  {permissions: [{server: "*", tool: "*"}]}
+    viewer: {permissions: [{server: fs, tool: "read_*"}]}
+  bindings:
+    groups:
+      wheel: [admin]
+  ```
+
+  You wrote two drop-ins by hand, before and after the page's:
+
+  ```yaml
+  # /etc/mcp-gateway/policy/rbac.d/10-site.yaml
+  bindings:
+    users:
+      carol: [viewer]
+  ```
+
+  ```yaml
+  # /etc/mcp-gateway/policy/rbac.d/90-late.yaml
+  bindings:
+    users:
+      dave: [viewer]
+  ```
+
+  In the page you click the `×` behind `admin` of the group `wheel`, and
+  then the `×` behind `viewer` of `carol`. The page knows from where each
+  role comes (its source is shown behind the name) and which one you
+  clicked. As neither role is in its own file, each click adds the role to
+  the `remove:` list of that file (`remove` takes roles off a user or
+  group, and is applied before the file's own additions), and saves. After
+  the two clicks the file holds:
+
+  ```yaml
+  # /etc/mcp-gateway/policy/rbac.d/50-mcp-gateway-admin.yaml
+  remove:
+    bindings:
+      groups:
+        wheel: [admin]
+      users:
+        carol: [viewer]
+  ```
+
+  That works for both, as `50-…` is merged after the default and
+  `10-…`: `wheel` loses `admin` and `carol` loses `viewer`. For `dave` it
+  would not work: `90-late.yaml` is merged after the removal and gives
+  `viewer` to `dave` again. The page therefore shows `viewer
+  (90-late.yaml)` as locked, without a button. To take it away, edit
+  `90-late.yaml`, or rename it so that it sorts before `50-…` (for
+  example `40-late.yaml`).
 - **Roles and their permissions** (folded; open it to read them):
   the permissions of each role, read-only.
-- **Edit the role data as YAML**: the whole file in force, including
-  roles, approver rules and comments; **Save** checks it and writes it to
-  `data.yaml` as it is.
+- **Edit the role data as YAML**: the file the page writes, including
+  roles, approver rules and comments (with the shipped default in force:
+  the drop-in, which holds only the difference); **Save** checks it and
+  writes it as it is. Below it, the role data in force with the drop-ins
+  merged is shown read-only.
 
 The page leaves reading and writing YAML to `mcp-gateway-admin policy
 show` and `policy write` (chapter 11), run with administrative access

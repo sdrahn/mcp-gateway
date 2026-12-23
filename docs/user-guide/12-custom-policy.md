@@ -582,13 +582,15 @@ ExecStart=/usr/bin/opa run --server \
     --set=decision_logs.console=true \
     --set=decision_logs.mask_decision=/mcp/log/mask \
     --ignore rbac \
+    --ignore rbac.d \
     $OPA_EXTRA_ARGS \
     /etc/mcp-gateway/policy-logic \
     mcp:/etc/mcp-gateway/policy \
     mcp.rbac:/run/mcp-opa/rbac
 ```
 
-Keep `--ignore rbac` and `mcp.rbac:/run/mcp-opa/rbac` as the shipped
+Keep `--ignore rbac`, `--ignore rbac.d` (the role data's drop-ins, chapter
+6) and `mcp.rbac:/run/mcp-opa/rbac` as the shipped
 unit has them: they load the role data as rendered (the file in force),
 not both `data.yaml` and `data.json`.
 

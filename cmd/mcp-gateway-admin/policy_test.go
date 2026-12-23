@@ -119,7 +119,7 @@ func TestPolicyConvertCustomData(t *testing.T) {
 		if err != nil {
 			return nil
 		}
-		out, err := exec.Command(opa, "eval", "--format", "raw", "--ignore", "rbac", "--data", "mcp:"+policy, "json.marshal(data.mcp)").Output()
+		out, err := exec.Command(opa, "eval", "--format", "raw", "--ignore", "rbac", "--ignore", "rbac.d", "--data", "mcp:"+policy, "json.marshal(data.mcp)").Output()
 		if err != nil {
 			t.Fatalf("opa: %v", err)
 		}

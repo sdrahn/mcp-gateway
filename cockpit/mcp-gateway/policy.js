@@ -9,7 +9,7 @@
  */
 "use strict";
 
-let rbac = null; // parsed role data as last read or saved
+let rbac = null; // the role data the page edits (see rbacShown.mode), as last read or saved
 // roles shipped by server setup packages (GET /v1/policy): name →
 // { setup, description, permissions }; bindings may name them, the role
 // data may replace them.
@@ -19,8 +19,72 @@ let policySource = "directories";
 let signingKey = false; // the signing key exists on this host
 let unsigned = false; // role data saved since the active bundle was built
 // The role data in force as "policy show" gave it: { file, origin
-// ("yaml", "json" or "default"), ignored, data, yaml, error }.
+// ("yaml", "json" or "default"), ignored, data, yaml, error, and mode
+// ("file": the page edits the role data's own file; "dropin": the shipped
+// default is in force and the page edits the drop-in of its own, "target",
+// which holds only the difference), dropins, merged (the role data with
+// the drop-ins), sources (the file each entry of it comes from) }.
 let rbacShown = null;
+
+/* viewRBAC is the role data in force, drop-ins merged: what the page shows. */
+function viewRBAC() {
+    return (rbacShown && rbacShown.merged) || rbac || {};
+}
+
+/* sourceOf returns where an entry of the role data comes from, or null:
+ * kind is "bindings", "roles" or "approvers"; for bindings, path is
+ * [users|groups, name, role], else [name]. */
+function sourceOf(kind, ...path) {
+    let s = rbacShown && rbacShown.sources && rbacShown.sources[kind];
+    for (const p of path) s = s && s[p];
+    return s || null;
+}
+
+/* sourceText names a file for the page: the shipped default, or the base name. */
+function sourceText(src) {
+    if (src.layer === "base") return "shipped default";
+    return src.file.replace(/^.*\//, "");
+}
+
+/* takeRole removes role from the binding of who in d, the data the page
+ * edits: from its own list, or, for a role another source grants, by a
+ * removal in d. */
+function takeRole(d, kind, who, role, src) {
+    if (!src || src.layer === "own") {
+        const list = (((d.bindings || {})[kind] || {})[who] || []).filter(r => r !== role);
+        if (list.length) d.bindings[kind][who] = list;
+        else if (d.bindings && d.bindings[kind]) delete d.bindings[kind][who];
+    } else {
+        d.remove = d.remove || {};
+        d.remove.bindings = d.remove.bindings || {};
+        d.remove.bindings[kind] = d.remove.bindings[kind] || {};
+        const list = d.remove.bindings[kind][who] || [];
+        if (!list.includes(role)) list.push(role);
+        d.remove.bindings[kind][who] = list;
+    }
+}
+
+/* prune removes the empty parts of the drop-in the page edits. */
+function prune(d) {
+    const empty = o => o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).length === 0;
+    for (const top of ["bindings", "remove"]) {
+        if (!d[top]) continue;
+        if (top === "remove") {
+            for (const k of Object.keys(d.remove)) {
+                if (k === "bindings") {
+                    for (const kind of Object.keys(d.remove.bindings)) if (empty(d.remove.bindings[kind])) delete d.remove.bindings[kind];
+                    if (empty(d.remove.bindings)) delete d.remove.bindings;
+                } else if (Array.isArray(d.remove[k]) && d.remove[k].length === 0) {
+                    delete d.remove[k];
+                }
+            }
+        } else {
+            for (const kind of Object.keys(d.bindings)) if (empty(d.bindings[kind])) delete d.bindings[kind];
+        }
+        if (empty(d[top])) delete d[top];
+    }
+    return d;
+}
 
 /* policyRun runs "mcp-gateway-admin policy ARGS" with input; it resolves
  * to { ok, out (its JSON output, or null), ex }. "policy write" prints its
@@ -132,7 +196,11 @@ function showPreview(preview, data, yaml) {
 async function saveRBAC(data, confirmed, yaml) {
     const args = yaml === undefined ? [] : ["--yaml"];
     const input = yaml === undefined ? JSON.stringify(data) : yaml;
-    let problems = data ? validateRBAC(data) : [];
+    // Where drop-ins or the shipped default are merged in, the schema in
+    // "policy write" checks what the files make together.
+    const merging = rbacShown && (rbacShown.mode === "dropin" || (rbacShown.dropins || []).length > 0);
+    let problems = data && !merging ? validateRBAC(data) : [];
+    let merged = null;
     if (problems.length === 0) {
         // The schema (unknown fields, wrong values, regular expressions)
         // and, for YAML, the syntax; data as the command read it.
@@ -144,7 +212,8 @@ async function saveRBAC(data, confirmed, yaml) {
         problems = check.out.problems || [];
         if (problems.length === 0) {
             data = check.out.data;
-            problems = validateRBAC(data);
+            merged = check.out.merged || null;
+            problems = merging ? [] : validateRBAC(data);
         }
     }
     if (problems.length > 0) {
@@ -152,7 +221,7 @@ async function saveRBAC(data, confirmed, yaml) {
         return false;
     }
     if (!confirmed) {
-        const preview = await previewChanges(data);
+        const preview = await previewChanges(merged || data);
         if (preview && preview.changes.length > 0) {
             showError(null);
             showPreview(preview, data, yaml);
@@ -246,8 +315,10 @@ function permissionText(p) {
 }
 
 function renderRBAC() {
-    const roles = rbac.roles || {};
-    const bindings = rbac.bindings || {};
+    const view = viewRBAC();
+    const roles = view.roles || {};
+    const bindings = view.bindings || {};
+    const dropin = rbacShown && rbacShown.mode === "dropin";
 
     const select = document.querySelector("#binding-add select[name=role]");
     const roleNames = [...new Set([...Object.keys(roles), ...Object.keys(shippedRoles)])].sort();
@@ -260,22 +331,39 @@ function renderRBAC() {
         for (const [who, list] of Object.entries(bindings[kind] || {}).sort()) {
             rows++;
             const chips = el("span", { class: "chips" });
+            let removable = true;
             for (const role of list) {
-                const x = el("button", { class: "chip", title: "Remove role " + role, "aria-label": "Remove role " + role + " from " + who }, role + " ×");
+                const src = sourceOf("bindings", kind, who, role);
+                const own = !src || src.layer === "own";
+                if (!own && !src.removable) {
+                    // Another file's: shown, to be changed there.
+                    removable = false;
+                    chips.append(el("span", { class: "chip locked", title: "From " + src.file + ": change it there." },
+                                    role + " (" + sourceText(src) + ")"));
+                    continue;
+                }
+                const label = own ? role + " ×" : role + " (" + sourceText(src) + ") ×";
+                const title = own ? "Remove role " + role
+                                  : "Remove role " + role + " (granted by " + src.file + "; saves a removal in " + rbacShown.target + ")";
+                const x = el("button", { class: "chip", title, "aria-label": "Remove role " + role + " from " + who }, label);
                 x.addEventListener("click", () => {
                     const d = copyRBAC();
-                    d.bindings[kind][who] = list.filter(r => r !== role);
-                    if (d.bindings[kind][who].length === 0) delete d.bindings[kind][who];
-                    saveRBAC(d);
+                    takeRole(d, kind, who, role, src);
+                    saveRBAC(dropin ? prune(d) : d);
                 });
                 chips.append(x);
             }
             const remove = el("button", { class: "danger" }, "Remove");
-            remove.addEventListener("click", () => {
-                const d = copyRBAC();
-                delete d.bindings[kind][who];
-                saveRBAC(d);
-            });
+            if (removable) {
+                remove.addEventListener("click", () => {
+                    const d = copyRBAC();
+                    for (const role of list) takeRole(d, kind, who, role, sourceOf("bindings", kind, who, role));
+                    saveRBAC(dropin ? prune(d) : d);
+                });
+            } else {
+                remove.disabled = true;
+                remove.title = "Some roles come from other files; change them there.";
+            }
             body.append(el("tr", null,
                            el("td", null, kind === "users" ? "User" : "Group"),
                            el("td", null, who),
@@ -288,7 +376,9 @@ function renderRBAC() {
     const box = document.getElementById("roles");
     box.replaceChildren();
     for (const [name, role] of Object.entries(roles).sort()) {
-        const note = name in shippedRoles ? " (replaces the role of setup " + shippedRoles[name].setup + ")" : "";
+        let note = name in shippedRoles ? " (replaces the role of setup " + shippedRoles[name].setup + ")" : "";
+        const rsrc = sourceOf("roles", name);
+        if (rsrc && rsrc.layer !== "own") note += " (" + sourceText(rsrc) + ")";
         box.append(el("div", { class: "card" },
                       el("h3", null, name + note),
                       el("ul", { class: "permissions" },
@@ -303,16 +393,22 @@ function renderRBAC() {
                       el("ul", { class: "permissions" },
                          ...(role.permissions || []).map(p => el("li", null, permissionText(p))))));
     }
-    const approvers = rbac.approvers || { default: ["self"] };
+    const approvers = view.approvers || { default: ["self"] };
     box.append(el("div", { class: "card" },
                   el("h3", null, "Approvers"),
                   el("ul", { class: "permissions" },
                      ...Object.entries(approvers).sort().map(([key, rules]) =>
                          el("li", null, approverKeyText(key) + ": " + rules.join(", "))))));
 
-    box.append(scopesCard(rbac.scopes));
+    box.append(scopesCard(view.scopes));
 
     document.getElementById("rbac-yaml").value = rbacShown ? rbacShown.yaml : "";
+    const mergedBox = document.getElementById("rbac-merged");
+    mergedBox.hidden = !(rbacShown && rbacShown.merged);
+    document.getElementById("rbac-merged-text").value = rbacShown && rbacShown.merged ? JSON.stringify(rbacShown.merged, null, 2) : "";
+    document.getElementById("rbac-raw-note").textContent = dropin
+        ? "Only the changes made here, saved to " + rbacShown.target + " as written, comments included; the shipped default stays in force."
+        : "Roles, permissions, bindings and approver rules (user guide, chapter 6), saved to data.yaml as written here, comments included.";
 }
 
 /* approverKeyText names a key of approvers (user guide chapter 6, "Approver
@@ -357,14 +453,16 @@ function renderOrigin() {
     document.getElementById("rbac-path").textContent = st.file;
     const note = document.getElementById("rbac-origin");
     const notes = [];
-    if (st.origin === "default") {
-        notes.push("No role data in " + RBAC_DIR + ": the shipped default is in force. Saving writes " + RBAC_YAML +
-                   ", which then replaces the default as a whole.");
+    if (st.mode === "dropin") {
+        notes.push("No role data in " + RBAC_DIR + ": the shipped default is in force. Saving writes only the difference, to " + st.target +
+                   "; the default stays in force and follows the package. Entries from other files are shown with their source.");
     } else if (st.origin === "json") {
         notes.push(st.file + " is JSON, which is no longer read since 1.7: until it is converted, the gateway denies every request. " +
                    "Converting it, or saving, writes " + RBAC_YAML + " (YAML, with the same data), which is in force from then on; " +
                    st.file + " stays as it is, ignored, until you remove it.");
     }
+    const others = (st.dropins || []).filter(f => f !== st.target);
+    if (others.length) notes.push("Drop-ins merged in: " + others.join(", ") + ".");
     for (const f of st.ignored || []) notes.push(f + " is ignored: " + st.file + " is in force. You may remove it.");
     note.hidden = notes.length === 0;
     document.getElementById("rbac-origin-text").textContent = notes.join(" ");
@@ -399,7 +497,7 @@ async function loadRBAC() {
         document.getElementById("rbac-yaml").value = rbacShown.yaml || "";
         document.getElementById("rbac-raw").open = true;
         const err = new Error("bad role data");
-        err.userMessage = rbacShown.file + " does not parse (" + rbacShown.error + "); fix it below.";
+        err.userMessage = "The role data does not parse (" + rbacShown.error + "); fix it below.";
         throw err;
     }
     rbac = rbacShown.data || {};
@@ -415,13 +513,25 @@ tabs.policy = {
             const name = f.elements["name"].value.trim();
             const role = f.elements["role"].value;
             if (!name || !role || !rbac) return;
+            const kind = f.elements["kind"].value;
             const d = copyRBAC();
             d.bindings = d.bindings || {};
-            d.bindings[f.elements["kind"].value] = d.bindings[f.elements["kind"].value] || {};
-            const list = d.bindings[f.elements["kind"].value][name] || [];
+            d.bindings[kind] = d.bindings[kind] || {};
+            const have = ((viewRBAC().bindings || {})[kind] || {})[name] || [];
+            if (have.includes(role)) {
+                showError("Nothing to save: " + name + " has the role " + role + " already.");
+                return;
+            }
+            const list = d.bindings[kind][name] || [];
             if (!list.includes(role)) list.push(role);
-            d.bindings[f.elements["kind"].value][name] = list;
-            saveRBAC(d).then(ok => { if (ok) f.elements["name"].value = "" });
+            d.bindings[kind][name] = list;
+            // Taking it back after a removal of it.
+            const gone = (((d.remove || {}).bindings || {})[kind] || {})[name];
+            if (gone) {
+                d.remove.bindings[kind][name] = gone.filter(r => r !== role);
+                if (d.remove.bindings[kind][name].length === 0) delete d.remove.bindings[kind][name];
+            }
+            saveRBAC(prune(d)).then(ok => { if (ok) f.elements["name"].value = "" });
         });
         document.getElementById("rbac-save").addEventListener("click", () => {
             saveRBAC(null, false, document.getElementById("rbac-yaml").value);

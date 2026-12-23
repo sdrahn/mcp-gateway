@@ -214,6 +214,41 @@
     let origin = query.has("default") ? "default" : query.has("yaml") ? "yaml" : "json";
     let yamlText = origin === "yaml" ? "# who may do what: ticket 7\n" + rbac + "\n" : null;
     let ignored = [];
+    // With the shipped default in force, the page edits a drop-in of its own
+    // (dropData, saved as dropText); merge() is what "policy" makes of both.
+    const dropFile = "/etc/mcp-gateway/policy/rbac.d/50-mcp-gateway-admin.yaml";
+    let dropData = {}, dropText = "";
+    function merge(base, drop) {
+        const m = JSON.parse(JSON.stringify(base));
+        const rm = ((drop.remove || {}).bindings) || {};
+        for (const kind of ["users", "groups"]) {
+            for (const [who, take] of Object.entries(rm[kind] || {})) {
+                const left = ((m.bindings || {})[kind] || {})[who] ? m.bindings[kind][who].filter(r => !take.includes(r)) : [];
+                if (left.length) m.bindings[kind][who] = left; else if (m.bindings && m.bindings[kind]) delete m.bindings[kind][who];
+            }
+            for (const [who, add] of Object.entries(((drop.bindings || {})[kind]) || {})) {
+                m.bindings = m.bindings || {};
+                m.bindings[kind] = m.bindings[kind] || {};
+                m.bindings[kind][who] = [...new Set([...(m.bindings[kind][who] || []), ...add])];
+            }
+        }
+        return m;
+    }
+    function sources(base, drop) {
+        const out = { bindings: { users: {}, groups: {} }, roles: {}, approvers: {} };
+        const m = merge(base, drop);
+        for (const kind of ["users", "groups"]) {
+            for (const [who, list] of Object.entries((m.bindings || {})[kind] || {})) {
+                out.bindings[kind][who] = {};
+                for (const r of list) {
+                    const mine = (((drop.bindings || {})[kind] || {})[who] || []).includes(r);
+                    out.bindings[kind][who][r] = mine ? { file: dropFile, layer: "own", removable: false }
+                                                      : { file: "/usr/share/mcp-gateway/rbac/data.yaml", layer: "base", removable: true };
+                }
+            }
+        }
+        return out;
+    }
     // ttyApprove is "mcp-gateway-admin approvals approve" in a pty: polkit's
     // text agent prompts, "secret" is the password, another one prompts
     // again (the page then closes the process).
@@ -263,7 +298,12 @@
         return proc(input => {
             if (args[0] === "show") {
                 const file = origin === "default" ? "/usr/share/mcp-gateway/rbac/data.yaml" : etc + (origin === "yaml" ? "data.yaml" : "data.json");
-                return { ok: true, out: JSON.stringify({ file, origin, ignored, data: JSON.parse(rbac),
+                if (origin === "default") {
+                    return { ok: true, out: JSON.stringify({ file, origin, ignored, mode: "dropin", target: dropFile, dropins: [],
+                                                             data: dropData, yaml: dropText, merged: merge(JSON.parse(rbac), dropData),
+                                                             sources: sources(JSON.parse(rbac), dropData) }) };
+                }
+                return { ok: true, out: JSON.stringify({ file, origin, ignored, mode: "file", target: file, dropins: [], data: JSON.parse(rbac),
                                                          yaml: yamlText || "# converted\n" + rbac + "\n" }) };
             }
             if (args[0] === "convert") {
@@ -289,6 +329,17 @@
                 return { ok: false, out: JSON.stringify(res) };
             }
             res.data = data;
+            if (origin === "default") {
+                res.file = dropFile;
+                res.mode = "dropin";
+                res.merged = merge(JSON.parse(rbac), data);
+                if (!dry) {
+                    dropData = data;
+                    dropText = yaml ? input : "# changes\n" + JSON.stringify(data, null, 2) + "\n";
+                    res.written = true;
+                }
+                return { ok: true, out: JSON.stringify(res) };
+            }
             if (!dry) {
                 if (origin === "json") ignored = [etc + "data.json"];
                 yamlText = yaml ? input : "# who may do what: ticket 7\n" + JSON.stringify(data, null, 2) + "\n";

@@ -275,11 +275,13 @@ function site() {
     check(!(await page.textContent("#bundle-note-text")).includes("not active yet"), "signed changes no longer noted");
 
     // No role data in /etc: the shipped default is shown; saving writes
-    // data.yaml, which replaces it.
+    // only the difference, to a drop-in of its own, and the default stays
+    // in force.
     await page.goto(url.replace("index.html", "index.html?default") + "#/policy");
     await page.waitForSelector("#bindings tbody tr td");
-    check(await page.isVisible("#rbac-origin") && (await page.textContent("#rbac-origin")).includes("the shipped default is in force"),
-          "the shipped default in force is noted");
+    check(await page.isVisible("#rbac-origin") && (await page.textContent("#rbac-origin")).includes("the shipped default is in force") &&
+          (await page.textContent("#rbac-origin")).includes("/etc/mcp-gateway/policy/rbac.d/50-mcp-gateway-admin.yaml"),
+          "the shipped default in force and the drop-in written are noted");
     check((await page.evaluate(() => __calls)).some(c => c[0] === "spawn" && c[1] === "mcp-gateway-admin policy show"),
           "the role data in force read with policy show");
     await page.fill("#binding-add input[name=name]", "erin");
@@ -290,9 +292,18 @@ function site() {
     if (await page.isVisible("#whatif-save")) await page.click("#whatif-save");
     await page.waitForFunction(() => document.querySelector("#bindings").textContent.includes("erin"));
     saved = (await writes()).pop();
-    check(saved && JSON.parse(saved[2]).roles.developer && JSON.parse(saved[2]).bindings.users.erin,
-          "saving writes the default's roles and the change");
-    check(await page.isHidden("#rbac-origin"), "the note goes once data.yaml is written");
+    check(saved && !JSON.parse(saved[2]).roles && JSON.parse(saved[2]).bindings.users.erin[0] === "admin",
+          "saving writes only the change (the drop-in), not a copy of the default");
+    check((await page.textContent("#rbac-origin")).includes("the shipped default is in force"), "the default stays in force");
+    check(!(await page.isHidden("#rbac-merged")), "the merged role data is shown beside the drop-in");
+    // A binding of the default is taken away by a removal in the drop-in.
+    const row = page.locator("#bindings tbody tr", { hasText: "wheel" });
+    check(await row.locator(".chip.locked").count() === 0, "entries of the default can be removed from the page");
+    await row.locator("button.chip").first().click();
+    await page.waitForFunction(() => __calls.filter(c => c[0] === "policy-write").length > 1);
+    saved = (await writes()).pop();
+    check(saved && JSON.parse(saved[2]).remove.bindings.groups.wheel.length === 1 && JSON.parse(saved[2]).bindings.users.erin,
+          "removing a binding of the default writes a removal into the drop-in");
     // data.json in force, converted with the button.
     await page.goto(url + "#/policy");
     await page.waitForSelector("#bindings tbody tr td");

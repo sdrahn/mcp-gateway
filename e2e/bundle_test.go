@@ -403,3 +403,59 @@ func TestPolicyBundleKeygen(t *testing.T) {
 
 // buildBinary is build, for tests whose local build function shadows it.
 var buildBinary = build
+
+// A bundle built where mcp-policy-render is installed carries the role
+// data with the drop-ins (rbac.d) merged in, as OPA has it in directory
+// mode.
+func TestPolicyBundleDropIns(t *testing.T) {
+	opa := opaBinary(t)
+	if _, err := exec.LookPath("openssl"); err != nil {
+		t.Skip("openssl not found")
+	}
+	dir := t.TempDir()
+	render := build(t, filepath.Join(dir, "bin"), "./cmd/mcp-policy-render")
+	writeFile(t, filepath.Join(dir, "data", "rbac", "data.yaml"), "roles:\n  viewer: {permissions: []}\nbindings:\n  users: {alice: [viewer]}\n")
+	writeFile(t, filepath.Join(dir, "data", "rbac.d", "50-local.yaml"), "bindings:\n  users: {schubi: [viewer]}\n")
+	key, bundle := filepath.Join(dir, "keys", "signing.pem"), filepath.Join(dir, "bundle", "policy.tar.gz")
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("sh", append([]string{filepath.Join("..", "tools", "mcp-policy-bundle")}, args...)...)
+		cmd.Env = append(os.Environ(), "OPA="+opa, "MCP_POLICY_RENDER="+render, "MCP_GATEWAY=/nonexistent")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	run("-G", "-k", key, "-o", bundle)
+	run("-k", key, "-o", bundle, "-n", "-V", filepath.Join("..", "policy"), "-L", filepath.Join(dir, "data"), "-D", "")
+
+	f, err := os.Open(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := tar.NewReader(gz)
+	found := false
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasSuffix(h.Name, "data.json") {
+			continue
+		}
+		b, _ := io.ReadAll(tr)
+		if strings.Contains(string(b), "schubi") && strings.Contains(string(b), "alice") {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("the bundle's role data lacks the drop-in's binding")
+	}
+}

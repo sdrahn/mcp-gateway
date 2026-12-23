@@ -418,7 +418,7 @@ func (a *adminServer) evaluate(ctx context.Context, in pep.Input) (*explanation,
 	}
 	// As mcp-opa.service loads them: the role data as rendered, no *.json
 	// (no longer read since 1.7).
-	cmd := exec.CommandContext(ctx, a.opa, "eval", "--format", "json", "--stdin-input", "--ignore", "rbac", "--ignore", "*.json",
+	cmd := exec.CommandContext(ctx, a.opa, "eval", "--format", "json", "--stdin-input", "--ignore", "rbac", "--ignore", "rbac.d", "--ignore", "*.json",
 		"--data", a.shipped, "--data", "mcp:"+a.etcPolicy, "--data", "mcp.rbac:"+a.rendered, explainQuery)
 	cmd.Stdin = bytes.NewReader(input)
 	var stderr bytes.Buffer
@@ -495,6 +495,8 @@ func (a *adminServer) configFiles() []string {
 	// The role data in force, and the file it overrides if any.
 	inForce, ignored := policydata.InForceOr(a.policyData, a.defaultData)
 	files = append(append(files, inForce), ignored...)
+	drops, _ := policydata.DropIns(policydata.DropInDir(filepath.Dir(a.policyData)))
+	files = append(files, drops...)
 	shipped, _ := policydata.ShippedDirs(a.shipped)
 	for _, d := range shipped {
 		f, _ := policydata.InForce(filepath.Join(d, policydata.Names[1]))
